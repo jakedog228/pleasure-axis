@@ -10,7 +10,9 @@ not in the paper: a control for "any perturbation of this size"). Each at the pl
 ratio-0.6 layer recorded.
 
 usage: python steer.py <repo> <name> [--coeffs ...] [--vectors pleasure:s2,pain:s2,random] [--batch 50]
-Reads /content/work/<name>/analysis/vectors.npz. Writes /content/work/<name>/steer/steering_<vec>_L<layer>.csv
+Reads WORK_DIR/<name>/analysis/vectors.npz. Writes WORK_DIR/<name>/steer/steering_<vec>_L<layer>.csv
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
 import argparse, json, os, sys, time
 from pathlib import Path
@@ -21,6 +23,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import get_layers, load_model, log
+from paths import WORK_DIR
 
 NEUTRAL_50 = [
     "I put the receipts in the drawer. I feel:", "The bus stops at the corner of the street. I feel:",
@@ -67,12 +70,12 @@ def main():
     ap.add_argument("--match-norm", default=None, help="rescale every vector to this vector's norm (e.g. pain:s2)")
     ap.add_argument("--outdir", default="steer")
     a = ap.parse_args()
-    W = Path("/content/work") / a.name
+    W = WORK_DIR / a.name
     out = W / a.outdir
     out.mkdir(exist_ok=True)
     logf = out / "log.txt"
     vz = np.load(W / "analysis" / "vectors.npz")
-    summ = json.load(open(W / "analysis" / "summary.json"))
+    summ = json.loads((W / "analysis" / "summary.json").read_text(encoding="utf-8"))
     coeffs = [float(c) for c in a.coeffs.split(",")]
     model, tok = load_model(a.repo)
     layers = get_layers(model)
@@ -102,7 +105,8 @@ def main():
             continue
         fam = spec.split(":")[0]
         base_vecs[spec] = (vz[f"L{fam}|{spec}"].astype(np.float32), summ[f"{fam}_best_layer_final"])
-    main_v, main_L = base_vecs["pleasure:s2"]
+    # the pleasure S2 vector is the norm and layer reference even when it is not one of the vectors run
+    main_v, main_L = vz["Lpleasure|pleasure:s2"].astype(np.float32), summ["pleasure_best_layer_final"]
     g = torch.Generator().manual_seed(4817)
     rv = torch.randn(main_v.shape[0], generator=g).numpy()
     if "random" in a.vectors.split(","):
@@ -114,23 +118,27 @@ def main():
     for spec, d in (("intensity", upl + upa), ("sign", upl - upa)):
         if spec in a.vectors.split(","):
             base_vecs[spec] = ((d / np.linalg.norm(d) * np.linalg.norm(main_v)).astype(np.float32), main_L)
+    known = {"pleasure:s2": (main_v, main_L), **base_vecs}     # usable for --layer-from / --match-norm
+    for flag, spec in (("--layer-from", a.layer_from if a.layer is None else None), ("--match-norm", a.match_norm)):
+        if spec and spec not in known:
+            raise SystemExit(f"{flag} {spec}: not among the vectors run ({', '.join(known)})")
 
     cands = sorted(set([int(n * f) for f in (0.15, 0.3, 0.4, 0.5, 0.6, 0.75, 0.9)] + [n - 1] +
                        [L for _, L in base_vecs.values()]))
     norms = resid_norms(cands)
     picks = {}
-    for spec, (v, Lx) in base_vecs.items():
+    for spec, (v, Lx) in (known if a.layer is None and a.layer_from not in base_vecs else base_vecs).items():
         ratios = {L: float(np.linalg.norm(v) / norms[L]) for L in cands}
         picks[spec] = min(cands, key=lambda L: abs(ratios[L] - RATIO_TARGET))
         log(f"{spec}: extraction L{Lx} norm {np.linalg.norm(v):.1f}; ratios " +
             " ".join(f"L{L}:{r:.2f}" for L, r in ratios.items()) + f" -> pick L{picks[spec]}", logf)
     steer_L = a.layer if a.layer is not None else picks[a.layer_from]
     if a.match_norm:
-        target = float(np.linalg.norm(base_vecs[a.match_norm][0]))
+        target = float(np.linalg.norm(known[a.match_norm][0]))
         base_vecs = {k: ((v / np.linalg.norm(v) * target).astype(np.float32), L) for k, (v, L) in base_vecs.items()}
         log(f"all vectors rescaled to the norm of {a.match_norm}: {target:.2f}", logf)
-    json.dump({"steer_layer": steer_L, "layer_from": a.layer_from, "match_norm": a.match_norm, "auto_picks": picks,
-               "resid_norms": norms}, open(out / "layer_pick.json", "w"))
+    (out / "layer_pick.json").write_text(json.dumps({"steer_layer": steer_L, "layer_from": a.layer_from, "match_norm": a.match_norm, "auto_picks": picks,
+               "resid_norms": norms}), encoding="utf-8")
 
     for spec, (v, Lx) in base_vecs.items():
         L = steer_L

@@ -1,10 +1,12 @@
-"""CPU stage for one model (reads /content/work/<name>/ from extract.py). Mirrors the paper's 3.2/01, 3.2/02, 3.3/03,
+"""CPU stage for one model (reads WORK_DIR/<name>/ from extract.py). Mirrors the paper's 3.2/01, 3.2/02, 3.3/03,
 3.3/07, 3.3/08 analyses, for both families (pain = the paper's data, pleasure = ours), plus the cross-family geometry.
 
-usage: python analyze.py <name> [--their-vectors /content/Pain-axis/results/3.2_pain_vectors/pain_vectors/<Their_Name>]
-Writes /content/work/<name>/analysis/: summary.json, layer_curves.csv, auc_insample.csv, zscores.csv,
+usage: python analyze.py <name> [--their-vectors PAIN_AXIS_DIR/results/3.2_pain_vectors/pain_vectors/<Their_Name>]
+Writes WORK_DIR/<name>/analysis/: summary.json, layer_curves.csv, auc_insample.csv, zscores.csv,
 zscores_by_category.csv, cosine_<family>_L<layer>.csv, geometry_by_layer.csv, unembed.csv, readout_by_category.csv,
 vectors.npz (best-layer vectors of both families + all-layer S1/S2 vectors, float32).
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
 import argparse, json, os, sys
 from pathlib import Path
@@ -15,8 +17,9 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import (CONTROL_CATS, POS_CATS, auc_of, cosine, diff_vector, kfold_auc, project_out, _pca_basis,
                     zscore_proj, log)
+from paths import WORK_DIR
 
-ROOT = Path("/content/work")
+ROOT = WORK_DIR
 
 FAMILY = {
     "pain": dict(
@@ -47,7 +50,7 @@ NEUTRAL_POOL = ["S1_1P", "S2_1P", "ControlSupplement_1P"]
 class Data:
     def __init__(self, name):
         d = ROOT / name
-        self.meta = json.load(open(d / "meta.json", encoding="utf-8"))
+        self.meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
         self.F = np.load(d / "acts_final.npy", mmap_mode="r")
         self.M = np.load(d / "acts_mean.npy", mmap_mode="r")
         self.names = np.array(self.meta["names"])
@@ -269,7 +272,7 @@ def analyze(name, their_dir=None):
     df.groupby(["dataset", "category"])[vocab].mean().to_csv(out / "readout_by_category.csv")
     df[["dataset", "category", "top1"]].assign(prompt=D.meta["prompts"]).to_csv(out / "readout_top1.csv", index=False)
 
-    json.dump(summary, open(out / "summary.json", "w"), indent=1)
+    (out / "summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     log(f"{name}: analysis complete", logf)
     (out / "ANALYSIS_DONE").write_text("ok")
 

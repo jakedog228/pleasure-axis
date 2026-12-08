@@ -1,7 +1,6 @@
 # Runbook: running this project on Colab GPUs
 
-How to resume GPU work for the Pleasure Axis project from a cold start. Written 2026-10-11. Adapted from
-`D:\Projects\WEAR\COLAB.md`, which documents the same bridge for another project.
+How to resume GPU work for the Pleasure Axis project from a cold start. Written 2026-10-11.
 
 ## 0. Why not the official colab-mcp server
 The `colab-mcp` server in `~/.claude.json` connects, but this app never re-lists its tools after the connection,
@@ -21,14 +20,14 @@ That file is git-ignored; never share it. Select the second bridge with `BRIDGE=
 different notebooks give two independent runtimes.
 
 ## 2. Attach a Colab tab
-In Claude-in-Chrome, use the browser whose Colab shows the PRO badge (deviceId `e05759ec-…` on 2026-10-10). Open
+In Claude-in-Chrome, use a browser signed in to the Colab Pro account (Colab shows the PRO badge). Open
 a tab in Claude's group at the `url` from `work/<state>.json`. The page shows "Connect to a local Colab MCP
 server". Click Connect (use `find`, then click by `ref`). Check with `python tools/colab_call.py status`; it should
 show `connected: true, ready: true, n_tools: 7`.
 
 ## 3. GPU runtime
 Runtime → Change runtime type → A100 → Save. Click the "Disconnect and delete runtime" confirmation and Save via
-JavaScript (`mwc-dialog`, `[dialogaction=ok]`), as in WEAR/COLAB.md §3.6. Measured A100-40GB: 12 vCPU, 83 GB RAM,
+JavaScript (`mwc-dialog`, `[dialogaction=ok]`). Measured A100-40GB: 12 vCPU, 83 GB RAM,
 ~5.4 CU/h. Then run the setup cell, which clones the paper repo, logs in to HF from Colab Secrets (the value is
 never printed), downloads the paper's LoRA adapter and removes torchao (it breaks PEFT):
 ```bash

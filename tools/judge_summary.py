@@ -8,12 +8,12 @@ from pathlib import Path
 import pandas as pd
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 J = ROOT / "work" / "judge"
-key = json.load(open(J / "key.json", encoding="utf-8"))
+key = json.loads((J / "key.json").read_text(encoding="utf-8"))
 labels = {}
 for f in sorted(J.glob("labels_*.json")):
-    labels.update(json.load(open(f, encoding="utf-8")))
+    labels.update(json.loads(Path(f).read_text(encoding="utf-8")))
 rows = []
 for jid, lab in labels.items():
     if jid not in key:

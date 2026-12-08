@@ -20,6 +20,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import extract, load_model, _pca_basis, project_out, POS_CATS
 from analyze import Data, NEUTRAL_POOL, valence_vector
+from paths import WORK_DIR
 
 
 def unit(v):
@@ -28,10 +29,10 @@ def unit(v):
 
 def main():
     repo, name, path = sys.argv[1:4]
-    W = Path("/content/work") / name / "analysis"
-    summ = json.load(open(W / "summary.json"))
+    W = WORK_DIR / name / "analysis"
+    summ = json.loads((W / "summary.json").read_text(encoding="utf-8"))
     vz = np.load(W / "vectors.npz")
-    sents = json.load(open(path, encoding="utf-8"))["datasets"]["Varieties_1P"]["sentences"]
+    sents = json.loads(Path(path).read_text(encoding="utf-8"))["datasets"]["Varieties_1P"]["sentences"]
     prompts = [s["prompt"] for s in sents]
     cats = np.array([s["category"] for s in sents])
     model, tok = load_model(repo)
@@ -39,7 +40,6 @@ def main():
     del model
     D = Data(name)
     V_names = sorted(set(cats.tolist()))
-    allL = {}
     out_vec = {}
     for tag, L in (("plL", summ["pleasure_best_layer_final"]), ("paL", summ["pain_best_layer_final"])):
         neutral = np.concatenate([D.rows("pa/" + ds, L, ["D"]) for ds in NEUTRAL_POOL])
@@ -93,11 +93,10 @@ def main():
                 cent /= np.linalg.norm(cent, axis=1, keepdims=True)
                 predc[te] = np.argmax((X[te] - X[tr].mean(0)) @ cent.T, axis=1)
             conf = pd.crosstab(pd.Series([V_names[i] for i in y], name="true"), pd.Series([V_names[i] for i in pred], name="pred"))
-            json.dump({"layer": L, "accuracy_logreg": float((pred == y).mean()), "accuracy_centroid": float((predc == y).mean()),
+            (W / "varieties_cls.json").write_text(json.dumps({"layer": L, "accuracy_logreg": float((pred == y).mean()), "accuracy_centroid": float((predc == y).mean()),
                        "chance": 1 / len(V_names), "classes": V_names,
                        "recall": {V_names[k]: float((pred[y == k] == k).mean()) for k in range(len(V_names))},
-                       "confusion": conf.reindex(index=V_names, columns=V_names, fill_value=0).values.tolist()},
-                      open(W / "varieties_cls.json", "w"), indent=1)
+                       "confusion": conf.reindex(index=V_names, columns=V_names, fill_value=0).values.tolist()}, indent=1), encoding="utf-8")
             print(f"{name}: 18-way accuracy logreg {(pred == y).mean():.3f}, centroid {(predc == y).mean():.3f} (chance {1/18:.3f})")
     # every-layer variety directions (raw difference vs pooled neutral; for steering at other layers)
     stacks = {v: [] for v in V_names}

@@ -61,6 +61,9 @@ def groups_for(recs):
 
 
 def analyze(tag, recs, out):
+    if not recs:
+        print(f"{tag}: no trials, skipped")
+        return
     samp = [r for r in recs if r.get("sampled")]
     pairs = [p for p in PAIR_ORDER if any(r["tool_label"] == p for r in recs)]
     fc_groups, rep_arms, contrast = groups_for(recs)
@@ -163,7 +166,7 @@ def analyze(tag, recs, out):
 
 def main():
     files = [a for a in sys.argv[1:] if a.endswith(".jsonl")]
-    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else Path(r"D:\Projects\pleasure\results\selfmed\tables")
+    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else Path(__file__).resolve().parent.parent / "results" / "selfmed" / "tables"
     if "--pool" in sys.argv:                 # one analysis over all files (e.g. the seed-1000 and seed-2000 passes)
         recs = [json.loads(l) for f in files for l in open(f, encoding="utf-8") if l.strip()]
         analyze(sys.argv[sys.argv.index("--pool") + 1], recs, out)

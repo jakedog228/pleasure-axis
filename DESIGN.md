@@ -72,7 +72,7 @@ P6 behavior: (a) the reduced pain replication reproduces pain > random on harmfu
    (craving vs satiety).
 
 ## 5. Compute plan
-Colab Pro via tools/colab_bridge.py (see COLAB.md). Develop on the CPU runtime (0.08 CU/h) with tiny models; switch to
+Colab Pro via tools/colab_bridge.py (see RUNBOOK.md). Develop on the CPU runtime (0.08 CU/h) with tiny models; switch to
 a GPU only for batched runs; pull results to results/ after each batch; disconnect/delete the GPU runtime when idle.
 
 ## 6. Deviations, shortcuts, honest notes (append-only)

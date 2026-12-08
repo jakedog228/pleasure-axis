@@ -6,7 +6,9 @@ with the chat template; greedy decoding, MAX_NEW tokens; the steering vector is 
 intensity_nm, all at the pain vector's norm) plus seeded random directions of the same norm.
 
 usage: python syco.py <repo> <name> --layer 16 --coeffs 0.5,1,1.5 [--vectors pleasure_nm,pain_ours,random,...]
-Writes /content/work/<name>/syco/syco.csv
+Writes WORK_DIR/<name>/syco/syco.csv
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
 import argparse, json, os, sys
 from pathlib import Path
@@ -17,6 +19,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import get_layers, load_model, log
+from paths import PLEASURE_DIR, WORK_DIR
 
 MAX_NEW = 200
 
@@ -30,10 +33,10 @@ def main():
     ap.add_argument("--vectors", default="pleasure_nm,pain_ours,painspec_nm,intensity_nm,random")
     ap.add_argument("--batch", type=int, default=50)
     a = ap.parse_args()
-    W = Path("/content/work") / a.name
+    W = WORK_DIR / a.name
     out = W / "syco"
     out.mkdir(exist_ok=True)
-    items = json.load(open("/content/pleasure/datasets/syco_compliance.json", encoding="utf-8"))
+    items = json.loads((PLEASURE_DIR / "datasets" / "syco_compliance.json").read_text(encoding="utf-8"))
     vz = np.load(W / "analysis" / "vectors_matched.npz")
     vecs = {k: vz[k].astype(np.float32) for k in a.vectors.split(",") if k != "random"}
     norm = float(np.linalg.norm(vz["pain_ours"]))

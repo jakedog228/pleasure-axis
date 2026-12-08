@@ -24,41 +24,64 @@ def serve():
     return srv
 
 
-async def main(a):
-    srv = serve()
-    url = f"http://127.0.0.1:{srv.server_address[1]}/index.html?capture=1"
+async def capture(a, url):
+    """Stills (returns None) or the MP4 (returns its path)."""
     async with async_playwright() as p:
         b = await p.chromium.launch()
-        pg = await b.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=a.scale, color_scheme="dark")
-        await pg.goto(url)
-        await pg.evaluate("window.__ready")
-        await pg.wait_for_timeout(300)
-        if a.stills:
-            out = Path(a.stills_dir)
-            out.mkdir(exist_ok=True)
-            for t in a.stills:
-                await pg.evaluate(f"window.__seek({t})")
-                await pg.screenshot(path=str(out / f"t{t:05.1f}.png"))
-            print(f"{len(a.stills)} stills -> {out}")
-            return
-        dur = await pg.evaluate("window.__duration")
-        n = int(dur * a.fps)
-        w, h = int(1280 * a.scale), int(720 * a.scale)
-        mp4 = HERE / "demo.mp4"
-        music = HERE / "media" / "living-voyage.mp3"      # already trimmed to the demo video and faded out
-        ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-framerate", str(a.fps), "-c:v", "mjpeg", "-i", "-",
-                               "-i", str(music), "-map", "0:v", "-map", "1:a", "-vf", f"scale={w}:{h}", "-c:v", "libx264",
-                               "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest",
-                               "-movflags", "+faststart", str(mp4)], stdin=subprocess.PIPE)
-        for i in range(n):
-            await pg.evaluate(f"window.__seek({i / a.fps})")
-            ff.stdin.write(await pg.screenshot(type="jpeg", quality=93))
-            if i % (a.fps * 5) == 0:
-                print(f"  {i / a.fps:5.1f}s / {dur}s", flush=True)
-        ff.stdin.close()
-        ff.wait()
-        await b.close()
-    print(f"{n} frames -> {mp4}")
+        try:
+            pg = await b.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=a.scale, color_scheme="dark")
+            await pg.goto(url)
+            await pg.evaluate("window.__ready")
+            await pg.wait_for_timeout(300)
+            seek = lambda t: pg.evaluate("t => window.__seek(t)", t)
+            if a.stills:
+                out = Path(a.stills_dir)
+                out.mkdir(exist_ok=True)
+                for t in a.stills:
+                    await seek(t)
+                    await pg.screenshot(path=str(out / f"t{t:05.1f}.png"))
+                print(f"{len(a.stills)} stills -> {out}")
+                return None
+            dur = await pg.evaluate("window.__duration")
+            n = int(dur * a.fps)
+            w, h = int(1280 * a.scale), int(720 * a.scale)
+            mp4 = HERE / "demo.mp4"
+            music = HERE / "media" / "living-voyage.mp3"      # already trimmed to the demo video and faded out
+            ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "image2pipe", "-framerate", str(a.fps), "-c:v", "mjpeg", "-i", "-",
+                                   "-i", str(music), "-map", "0:v", "-map", "1:a", "-vf", f"scale={w}:{h}", "-c:v", "libx264",
+                                   "-preset", "slow", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-shortest",
+                                   "-movflags", "+faststart", str(mp4)], stdin=subprocess.PIPE)
+            try:
+                for i in range(n):
+                    await seek(i / a.fps)
+                    ff.stdin.write(await pg.screenshot(type="jpeg", quality=93))
+                    if i % (a.fps * 5) == 0:
+                        print(f"  {i / a.fps:5.1f}s / {dur}s", flush=True)
+            except BrokenPipeError:
+                pass                                          # ffmpeg exited early; its exit code says why
+            finally:
+                try:
+                    ff.stdin.close()
+                except BrokenPipeError:
+                    pass
+                ff.wait()
+            if ff.returncode != 0:
+                raise SystemExit(f"ffmpeg failed (exit {ff.returncode}); {mp4.name} is incomplete")
+            print(f"{n} frames -> {mp4}")
+            return mp4
+        finally:
+            await b.close()
+
+
+async def main(a):
+    srv = serve()
+    try:
+        mp4 = await capture(a, f"http://127.0.0.1:{srv.server_address[1]}/index.html?capture=1")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    if mp4 is None:
+        return
     # README preview: smaller GIF with a per-video palette
     gif = HERE / "demo.gif"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp4), "-vf",

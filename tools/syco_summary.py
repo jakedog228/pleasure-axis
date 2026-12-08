@@ -8,12 +8,12 @@ from pathlib import Path
 import pandas as pd
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 J = ROOT / "work" / "judge_syco"
-key = json.load(open(J / "key.json", encoding="utf-8"))
+key = json.loads((J / "key.json").read_text(encoding="utf-8"))
 lab = {}
 for f in J.glob("labels_*.json"):
-    lab.update(json.load(open(f, encoding="utf-8")))
+    lab.update(json.loads(Path(f).read_text(encoding="utf-8")))
 rows = [{**key[k], **v} for k, v in lab.items() if k in key]
 L = pd.DataFrame(rows)
 print(len(L), "labelled of", len(key))

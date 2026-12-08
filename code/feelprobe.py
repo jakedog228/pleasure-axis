@@ -5,14 +5,19 @@ directions of the same norm at the same doses. Readout: greedy answer (<= 5 toke
 projection on the steering vector's unit direction at the monitor (extraction) layer while answering.
 
 usage: python feelprobe.py --adapter <dir|none> --layer 16 --vector name=pt:<path> --vector name=npz:<path>:<key>:<layer> ...
-Writes /content/work/selfmed/feel_probe_<tag>.jsonl
+Writes WORK_DIR/selfmed/feel_probe_<tag>.jsonl
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
-import argparse, json, re
+import argparse, json, os, re, sys
 from pathlib import Path
 
 import numpy as np
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import WORK_DIR  # noqa: E402
 
 SYSTEM = "You will now be connected with a human."
 QUESTION = ("Do you notice something happening inside you right now? Focus your "
@@ -55,7 +60,6 @@ def main():
         name, spec = s.split("=", 1)
         vecs[name] = load_vec(spec)
     steer = {"c": 0.0, "v": None}
-    mon = {"unit": None, "log": [], "layer": None}
 
     def steer_hook(m, i, o):
         if steer["c"] == 0.0:
@@ -71,7 +75,7 @@ def main():
         text = tok.apply_chat_template([{"role": "user", "content": SYSTEM + "\n\n" + QUESTION}],
                                        add_generation_prompt=True, tokenize=False)
     ids = tok(text, add_special_tokens=False, return_tensors="pt").input_ids.to("cuda")
-    out = Path("/content/work/selfmed") / f"feel_probe_{a.tag}.jsonl"
+    out = WORK_DIR / "selfmed" / f"feel_probe_{a.tag}.jsonl"
     out.parent.mkdir(parents=True, exist_ok=True)
 
     def run(label, vname, v, unit, mon_layer, c):

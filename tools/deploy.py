@@ -1,11 +1,11 @@
 """Bundle code/ and datasets/*.json (not build/) into work/bundle.tgz, push it to Colab, extract to /content/pleasure.
 
-usage: python tools/deploy.py            (needs the bridge; see COLAB.md)
+usage: python tools/deploy.py            (needs the bridge; see RUNBOOK.md)
 """
 import hashlib, io, subprocess, sys, tarfile
 from pathlib import Path
 
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "work" / "bundle.tgz"
 files = sorted(ROOT.glob("code/*.py")) + sorted(ROOT.glob("datasets/*.json"))
 with tarfile.open(OUT, "w:gz") as t:

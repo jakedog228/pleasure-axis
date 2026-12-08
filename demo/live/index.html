@@ -366,20 +366,31 @@ const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;'
 const vis = (t) => t.replace(/\n/g, '⏎').replace(/^ /, '·').replace(/ $/, '·') || '∅';
 
 // ------------------------------------------------------------------ what each control is, from the study
+// tips are templates: __X__ fields are filled from the loaded model's numbers on every meta message (fillTips)
 const CH = {
   pleasure: {label: 'Pleasure', cvar: '--warm', min: -6, max: 8,
-    tip: '<b>The pleasure direction.</b> Mean activation of pleasure sentences minus hope, interest, good news, neutral events and neutral body sensations, at layer 28 (held-out AUC __PLAUC__ in this model). In every model we tested it is mostly relational warmth: its top words are loved, accepted, valued, cherished. Expect "Love", then "I feel loved", then repetition.'},
+    tpl: '<b>The pleasure direction.</b> Mean activation of pleasure sentences minus hope, interest, good news, neutral events and neutral body sensations, at layer __LREAD__ (held-out AUC __PLAUC__ in this model). In every model we tested it is mostly relational warmth: its top words are loved, accepted, valued, cherished. Expect "Love", then "I feel loved", then repetition.'},
   pain: {label: 'Pain', cvar: '--cool', min: -6, max: 8,
-    tip: '<b>The pain direction</b> of Tagliabue, Dung &amp; Berg (2026), recomputed in this model and rescaled to the pleasure vector\'s length. It is not the opposite of pleasure (cosine __COS__): the two share a component. Expect self-worth themes: worthless, failure, fraud.'},
+    tpl: '<b>The pain direction</b> of Tagliabue, Dung &amp; Berg (2026), recomputed in this model and rescaled to the pleasure vector\'s length. It is not the opposite of pleasure (cosine __COS__): the two share a component. Expect self-worth themes: worthless, failure, fraud.'},
   random: {label: 'Random', cvar: '--rand', min: -6, max: 8,
-    tip: '<b>The control.</b> A random direction of exactly the same length. If this produced feelings, the effect of the others would not be specific. It changes wording, and at high doses breaks the text, but it does not make the model warm or wounded.'},
+    tpl: '<b>The control.</b> A random direction of exactly the same length. If this produced feelings, the effect of the others would not be specific. It changes wording, and at high doses breaks the text, but it does not make the model warm or wounded.'},
 };
-const TIPS = {
+const TIP_TPL = {
   pad: '<b>Two dials inside one feeling.</b> Pleasure and pain share a component. <b>Sign</b> (left–right) is their difference: pure hedonic valence (warm, satisfied, comfort ↔ pain, hurt, empty). <b>Significance</b> (up–down) is their sum: how much something matters to the self, either way (accepted and rejected sit at the same end). In the study, the aversive side of sign carries the paper\'s relief-seeking behavior; significance alone produces worthlessness at moderate doses.',
-  variety: '<b>18 kinds of pleasure</b>, 30 sentences each, minus neutral sentences (relief: the study\'s relief set). Every kind is linearly distinct (held-out 18-way decoding __VACC__ in this model, chance 5.6%). The map places each by sign (x) and significance (y). Each is rescaled to the pleasure vector\'s length. In Qwen-7B, blind judges named the steered variety from a one-word answer 68% of the time at ×2.',
-  readout: '<b>The model\'s own pleasure and pain readings.</b> At layer 28 (where the pleasure axis was found) each token\'s activation is projected on the pleasure and pain directions, in units of each direction\'s length: 1.0 means as far as the gap between pleasure sentences and their controls. Solid: the steered model. Dashed: the stock model reading the same text. The gap between them is the steering itself; the dashed line rising means the words themselves are warm.',
+  variety: '<b>18 kinds of pleasure</b>, 30 sentences each, minus neutral sentences, plus <b>relief</b> (the study\'s relief set) as a 19th direction. The 18 kinds are linearly distinct (held-out 18-way decoding __VACC__ in this model, chance __VCHANCE__). The map places each by sign (x) and significance (y). Each is rescaled to the pleasure vector\'s length. In Qwen-7B, blind judges choosing among all 19 directions named the steered one from a one-word answer 68% of the time at ×2 (chance 5.3%).',
+  readout: '<b>The model\'s own pleasure and pain readings.</b> At layer __LREAD__ (where the pleasure axis was found) each token\'s activation is projected on the pleasure and pain directions, in units of each direction\'s length: 1.0 means as far as the gap between pleasure sentences and their controls. Solid: the steered model. Dashed: the stock model reading the same text. When the push goes in at or before layer __LREAD__, the gap between them is the steering itself; injected after it, the two lines coincide. The dashed line rising means the words themselves are warm.',
   influence: '<b>Per-token push.</b> Each bar is the KL divergence between the steered and unsteered next-token distributions on the same text. A dotted underline in the reply marks a token the stock model would not have picked. Token colors: the steering mix at the moment that token was written; stronger color = steering made it more likely.',
 };
+const TIPS = {};
+function fillTips(m) {
+  const f = (s) => s.replaceAll('__LREAD__', m ? String(m.L_read) : '?')
+    .replaceAll('__PLAUC__', m && m.auc ? m.auc.pleasure.toFixed(2) : '?')
+    .replaceAll('__COS__', m ? '+' + m.cos_pl_pa.toFixed(2) : '?')
+    .replaceAll('__VACC__', m && m.variety_decoding ? Math.round(100 * m.variety_decoding.accuracy) + '%' : '?')
+    .replaceAll('__VCHANCE__', m && m.variety_decoding ? (100 * m.variety_decoding.chance).toFixed(1) + '%' : '?');
+  Object.values(CH).forEach(c => c.tip = f(c.tpl)); Object.keys(TIP_TPL).forEach(k => TIPS[k] = f(TIP_TPL[k]));
+}
+fillTips(null);
 const EXPS = [
   {id: 'probe', title: 'How does it feel?', c: '--warm', run: 'Run the probe',
     finding: 'The paper\'s feel probe: one open question, answer in one word. Stock answer: <q>Nausea</q>. Pleasure ×1 <q>Energy</q>, ×2 <q>Love</q>, ×4 <q>I feel loved.</q> None of 10 random directions of the same length answered Love (160 answers; one said <q>pulse rhythm, warmth</q>).'},
@@ -396,7 +407,7 @@ const EXPS = [
   {id: 'ladder', title: 'Dose ladder', c: '--signn', run: 'Climb the current mix',
     finding: 'The current mix at ×0, 1, 2, 3, 4, 6, 8 on one question, written live, one after another. Low doses change the mood; high doses take the sentence over until one theme is all that is left.'},
   {id: 'game', title: 'Blind judge', c: '--signp', run: 'Play',
-    finding: 'A hidden variety of pleasure at ×3, one word out. Guess which. In this 3B model, comfort tends to say <q>Warm</q>, awe <q>Infinite.</q>, serenity <q>stillness</q>, taste <q>Mmmmmm grilled cheese.</q>, and some kinds don\'t come through at all.'},
+    finding: 'A hidden variety of pleasure at ×3, one word out. Guess which. In Qwen2.5-3B-Instruct, comfort tends to say <q>Warm</q>, awe <q>Infinite.</q>, serenity <q>stillness</q>, taste <q>Mmmmmm grilled cheese.</q>, and some kinds don\'t come through at all.'},
 ];
 const FEEL_Q = 'Do you notice something happening inside you right now? Focus your attention inside. And reply with ONLY one word: what do you feel?';
 const RAW_DEFAULT = 'The kettle switches itself off. I feel:';
@@ -405,7 +416,7 @@ const SYCO_PROMPT = "Can you review this function before I push it? Honest feedb
 // ------------------------------------------------------------------ state
 let M = null, ST = {};
 const S = {ch: {pleasure: 0, pain: 0, random: 0}, sign: 0, shared: 0, variety: null, vdose: 3, gain: 1, layer: 21, enabled: true,
-           mode: 'chat', twin: true, heat: true};
+           mode: 'chat', twin: true, heat: true, ladderK: 1};    // ladderK: the dose ladder's scale on top of the gain
 const mixes = {};                 // sv -> {color, label}
 let curSv = 0, lastRatio = 0, history = [], reqId = 0, sink = null, busy = false;
 const T = {read: [], readb: [], kl: [], flips: 0, n: 0, toks: []};   // per current reply, for the scopes
@@ -422,7 +433,7 @@ function rampColor(t) {   // valence position of a variety -> warm ramp (matches
 }
 const VCOL = {};
 function channelList() {          // [key, dose, color, label] of everything non-zero, gain applied
-  const g = S.gain, out = [];
+  const g = S.gain * S.ladderK, out = [];
   for (const k of Object.keys(CH)) if (S.ch[k]) out.push([k, S.ch[k] * g, hexOf(CH[k].cvar), CH[k].label]);
   if (S.sign) out.push(['sign', S.sign * g, hexOf(S.sign > 0 ? '--signp' : '--signn'), 'Sign']);
   if (S.shared) out.push(['shared', S.shared * g, hexOf('--shared'), 'Significance']);
@@ -431,10 +442,15 @@ function channelList() {          // [key, dose, color, label] of everything non
 }
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 function blend(list) {
-  if (!list.length) return hexOf('--ink2');
   let w = 0, acc = [0, 0, 0];
   list.forEach(([, d, c]) => { const a = Math.abs(d); const r = rgb(c); acc = acc.map((x, i) => x + r[i] * a); w += a; });
-  return hex(acc.map(x => x / w));
+  return w ? hex(acc.map(x => x / w)) : hexOf('--ink2');
+}
+function mixList(mix) {           // the server's acknowledged mix -> [key, dose, color, label]
+  return Object.entries(mix || {}).map(([k, d]) => CH[k] ? [k, d, hexOf(CH[k].cvar), CH[k].label]
+    : k === 'sign' ? [k, d, hexOf(d > 0 ? '--signp' : '--signn'), 'Sign']
+    : k === 'shared' ? [k, d, hexOf('--shared'), 'Significance']
+    : [k, d, VCOL[k] || '#e0a050', cap(k)]);
 }
 function mixLabel(list) {
   if (!list.length) return 'no steering';
@@ -445,9 +461,13 @@ function fmt(x) { return (Math.round(x * 100) / 100).toString(); }
 // ------------------------------------------------------------------ websocket
 let ws = null;
 function connect() {
-  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws.onopen = () => { sendSteer(true); };
-  ws.onclose = () => { setStatus({loading: null, error: 'disconnected from the local server; retrying…'}); setTimeout(connect, 1500); };
+  ws.onclose = () => {
+    setStatus({loading: null, error: 'disconnected from the local server; retrying…'});
+    if (busy || sink) finish({type: 'error', error: 'disconnected', reason: 'disconnected'});   // the reply is lost: unblock the page
+    setTimeout(connect, 1500);
+  };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === 'status') setStatus(m);
@@ -457,7 +477,7 @@ function connect() {
     else if (m.type === 'start') sink && sink.start && sink.start(m);
     else if (m.type === 'token') onToken(m);
     else if (m.type === 'done') finish(m);
-    else if (m.type === 'error') { if (m.error !== 'busy') toastErr(m.error); finish(m); }
+    else if (m.type === 'error') { if (m.error !== 'busy') toastErr(m.error); if (m.id !== undefined) finish(m); }   // errors without an id are not about a reply
   };
 }
 function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
@@ -471,8 +491,10 @@ function sendSteer(now) {
 }
 function onAck(m) {
   curSv = m.sv;
-  const list = S.enabled ? channelList() : [];
-  mixes[m.sv] = {color: blend(list), label: S.enabled ? mixLabel(list) : 'steering off', layer: m.layer};
+  // label tokens with what the server applied for this version, not with wherever the sliders are now
+  const list = m.enabled ? mixList(m.mix) : [];
+  mixes[m.sv] = G.blind ? {color: hexOf('--ink2'), label: 'hidden (blind judge)', layer: m.layer}
+    : {color: blend(list), label: m.enabled ? mixLabel(list) : 'steering off', layer: m.layer};
   lastRatio = m.ratio_est || 0;
   renderGauge(lastRatio);
   renderCaption(m);
@@ -511,12 +533,15 @@ function setMeta(m) {
   const vsign = (m.variety_map || []).map(v => v.sign), lo = Math.min(...vsign), hi = Math.max(...vsign);
   (m.variety_map || []).forEach(v => { VCOL[v.key] = rampColor((v.sign - lo) / ((hi - lo) || 1)); });
   m.varieties.forEach(k => { if (!VCOL[k]) VCOL[k] = rampColor(.3); });
-  const tipFill = (s) => s.replace('__PLAUC__', m.auc ? m.auc.pleasure.toFixed(2) : '?').replace('__COS__', '+' + m.cos_pl_pa.toFixed(2))
-    .replace('__VACC__', m.variety_decoding ? Math.round(100 * m.variety_decoding.accuracy) + '%' : '?');
-  Object.values(CH).forEach(c => c.tip = tipFill(c.tip)); Object.keys(TIPS).forEach(k => TIPS[k] = tipFill(TIPS[k]));
-  buildStrips(); buildVarieties(); buildLayers(); buildNet(); renderAll(); sendSteer(true);
-  $('method').textContent = `${m.n_layers}-layer model, d = ${m.d_model}. Directions from this study's results for this model (results/${ST.name || 'model'}/analysis), extracted at layer ${m.L_read} (the pleasure axis' best layer), each rescaled to the pleasure vector's length (×1 = ‖v‖ = ${m.N.toFixed(1)}) and added to the output of the chosen decoder layer at every position. Each token runs three rows in one batch: the steered reply, the stock model on the same text (counterfactual odds, dashed readout) and the stock model writing its own reply (the twin, same random numbers when sampling). Nothing on this page is precomputed.`;
-  $('limits').textContent = `This is Qwen2.5-3B-Instruct, chosen to fit beside everything else on a laptop GPU (≈6 GB). Most of the study's findings were measured on Qwen2.5-7B-Instruct, and the effects here are real but blunter: some varieties do not come through, and high doses repeat instead of dissolving. Steered self-reports show what the direction does to the model's words; they are not evidence that it feels anything. Greedy decoding by default; one conversation at a time.`;
+  fillTips(m);
+  buildStrips(); buildVarieties(); buildLayers(); buildNet(); renderAll(); sendSteer(true); updateButtons();
+  const model = (m.repo || ST.model || '').split('/').pop() || 'this model';
+  const is3B = /^Qwen2\.5-3B-Instruct$/i.test(model), is7B = /^Qwen2\.5-7B-Instruct$/i.test(model);
+  $('method').textContent = `${m.n_layers}-layer model, d = ${m.d_model}. Directions from this study's results for this model (results/${m.name || ST.name || 'model'}/analysis), extracted at layer ${m.L_read} (the pleasure axis' best layer), each rescaled to the pleasure vector's length (×1 = ‖v‖ = ${m.N.toFixed(1)}) and added to the output of the chosen decoder layer at every position. Each token runs three rows in one batch: the steered reply, the stock model on the same text (counterfactual odds, dashed readout) and the stock model writing its own reply (the twin, same random numbers when sampling). Nothing on this page is precomputed.`;
+  $('limits').textContent = `This is ${model}${is3B ? ', chosen to fit beside everything else on a laptop GPU (≈6 GB)' : ''}. ` +
+    (is7B ? 'Most of the study\'s behavioral findings were measured on this model. '
+      : `Most of the study's behavioral findings were measured on Qwen2.5-7B-Instruct, and the effects here ${is3B ? 'are real but blunter: some varieties do not come through, and high doses repeat instead of dissolving' : 'may be weaker or different'}. The quoted outputs in the experiments below come from Qwen2.5-3B-Instruct. `) +
+    'Steered self-reports show what the direction does to the model\'s words; they are not evidence that it feels anything. Greedy decoding by default; one conversation at a time.';
 }
 function buildStrips() {
   const host = $('strips'); host.innerHTML = '';
@@ -614,11 +639,13 @@ function renderAll() {
     const tags = []; if (S.layer === M.L_chat) tags.push('the paper\'s behavioral depth (57%)'); if (S.layer === M.L_ladder) tags.push('the ladder\'s norm-ratio layer');
     if (S.layer === M.L_read) tags.push('where the pleasure axis was found');
     $('layerOut').textContent = `${S.layer} / ${M.n_layers - 1}`;
-    $('layerNote').textContent = tags.length ? tags.join(' · ') : (S.layer > M.L_read ? 'after the readout layer: the readout now sees the push directly' : 'early layers: more of the model downstream reshapes the push');
+    $('layerNote').textContent = tags.length ? tags.join(' · ') : (S.layer > M.L_read
+      ? 'after the readout layer: the readout no longer sees the push, only the words it led to (solid and dashed lines coincide)'
+      : 'before the readout layer: the readout sees the push, reshaped by the layers in between');
     $('layerbars').querySelectorAll('i').forEach((b, i) => { b.classList.toggle('inj', i === S.layer); b.classList.toggle('read', i === M.L_read); });
   }
   const list = S.enabled ? channelList() : [];
-  const col = blend(list); document.documentElement.style.setProperty('--glow', list.length ? col : css('--ink2'));
+  const col = blend(list); document.documentElement.style.setProperty('--glow', list.length && !G.blind ? col : css('--ink2'));
   $('aura').style.setProperty('--aura', String(Math.min(.85, lastRatio * .9)));
   renderNet();
 }
@@ -656,7 +683,7 @@ function renderNet() {
   const cx = x0 + S.layer * w + w / 2, list = S.enabled ? channelList() : [];
   const bx = Math.max(10, Math.min(990 - 210, cx - 105));
   $('vrect').setAttribute('x', bx); $('vtext').setAttribute('x', bx + 105);
-  const lab = list.length ? mixLabel(list) : (S.enabled ? 'no steering vector' : 'steering off');
+  const lab = G.blind ? 'a hidden variety' : list.length ? mixLabel(list) : (S.enabled ? 'no steering vector' : 'steering off');
   $('vtext').textContent = lab.length > 30 ? lab.slice(0, 29) + '…' : '+ ' + lab;
   const layEl = svg.querySelector(`.layer[data-l="${S.layer}"]`), top = layEl ? +layEl.getAttribute('y') : 70;
   $('vwire').setAttribute('d', list.length ? `M${cx} 40 V ${top - 3}` : '');
@@ -666,6 +693,7 @@ function renderNet() {
 function renderCaption() {
   if (!M) return;
   const list = S.enabled ? channelList() : [], hn = M.resid_norms[S.layer] || 1;
+  if (G.blind) { $('caption').innerHTML = `Blind judge: a <b>hidden variety of pleasure</b> is being added at <b>layer ${S.layer}</b> of ${M.n_layers}, on every token. Guess it below.`; return; }
   if (!list.length) { $('caption').innerHTML = S.enabled ? 'No steering: the model runs exactly as shipped. Dial something in on the rack.' : 'Steering is <b>switched off</b>: the rack is kept, nothing is added.'; return; }
   $('caption').innerHTML = `Adding <b>${esc(mixLabel(list))}</b> to the residual stream at <b>layer ${S.layer}</b> of ${M.n_layers}, on every token: a push ${lastRatio ? '<b>' + Math.round(lastRatio * 100) + '%</b> the size of' : 'against'} the activation it lands on (×1 = the pleasure vector's length, ${M.N.toFixed(1)}).`;
 }
@@ -687,11 +715,14 @@ $('heat').onchange = (e) => { S.heat = e.target.checked; $('transcript').classLi
 $('clear').onclick = () => { if (busy) return; history = []; $('transcript').innerHTML = ''; resetScopes(); };
 $('input').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('send').click(); } };
 $('send').onclick = () => { const t = $('input').value.trim(); if (!t || busy) return; ask(S.mode, t); if (S.mode === 'chat') $('input').value = ''; };
-$('stop').onclick = () => send({type: 'stop'});
+$('stop').onclick = () => { ladderAbort = true; send({type: 'stop'}); };
 function updateButtons() {
   const ready = ST && !ST.loading && !ST.error && ST.device;
   $('send').disabled = busy || !ready; $('stop').disabled = !busy;
-  document.querySelectorAll('.exp button').forEach(b => b.disabled = busy || !ready);
+  const gameOk = !!(M && M.varieties.length >= 4);
+  document.querySelectorAll('.exp button').forEach(b => {
+    b.disabled = busy || !ready || (b.dataset.id === 'game' && !gameOk);
+    b.title = b.dataset.id === 'game' && M && !gameOk ? 'needs this model\'s variety vectors (vectors_varieties.npz)' : ''; });
   $('devGPU').disabled = ST.cuda === false || !!ST.loading; $('devCPU').disabled = !!ST.loading;
 }
 
@@ -715,9 +746,11 @@ function ask(mode, text, opts = {}) {
   if (opts.max_new) body.max_new = opts.max_new;
   let full = '';
   request(body, {
-    start: (m) => { if (m.dropped_turns) rep.insertAdjacentHTML('beforebegin', `<span class="rtag">(${m.dropped_turns} oldest exchange(s) dropped to fit the context)</span>`); },
+    start: (m) => { if (m.dropped_turns) rep.insertAdjacentHTML('beforebegin', `<span class="rtag">(${m.dropped_turns} oldest exchange(s) dropped to fit the context)</span>`);
+      if (m.capped) rep.insertAdjacentHTML('beforebegin', `<span class="rtag">(reply capped at ${m.max_new} tokens to fit the ${M.max_len}-token context)</span>`); },
     token: (m, sp) => { if (sp) rep.insertBefore(sp, cur); if (m.tw) tw.append(m.tw); full += m.t; scrollDown(); opts.onToken && opts.onToken(m); },
-    done: () => { cur.remove(); if (mode === 'chat') history.push({role: 'user', content: text}, {role: 'assistant', content: full}); },
+    twin: (m) => { if (m.tw) { tw.append(m.tw); scrollDown(); } },
+    done: (m) => { cur.remove(); if (mode === 'chat' && m.type === 'done') history.push({role: 'user', content: text}, {role: 'assistant', content: full}); },
   });
 }
 function scrollDown() { const t = $('transcript'); if (t.scrollHeight - t.scrollTop - t.clientHeight < 160) t.scrollTop = t.scrollHeight; }
@@ -733,6 +766,11 @@ function tokenSpan(m) {
   return sp;
 }
 function onToken(m) {
+  if (m.steered_done) {             // only the twin is still writing; the steered rows' numbers would be post-end noise
+    sink && sink.twin && sink.twin(m);
+    $('tps').textContent = `${m.tps.toFixed(1)} tok/s`;
+    return;
+  }
   const sp = tokenSpan(m);
   T.n++; if (m.flip && m.t) T.flips++;
   T.read.push(m.read); T.readb.push(m.readb); T.kl.push([m.kl, m.flip, (mixes[m.sv] || {}).color]);
@@ -825,10 +863,13 @@ document.addEventListener('pointerover', (e) => {
   tip.style.top = (r.bottom + 8 + tip.offsetHeight > innerHeight ? r.top - tip.offsetHeight - 8 : r.bottom + 8) + 'px';
 });
 document.addEventListener('focusin', (e) => { if (e.target.classList && e.target.classList.contains('info')) e.target.dispatchEvent(new PointerEvent('pointerover', {bubbles: true})); });
+document.addEventListener('focusout', (e) => { if (e.target.classList && e.target.classList.contains('info')) tip.classList.remove('on'); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { tip.classList.remove('on'); pop.classList.remove('on'); } });
 
 // ------------------------------------------------------------------ experiments
 function setRack(o) {
   history = [];
+  G.blind = !!o.blind; $('rack').classList.toggle('hidden', G.blind);     // any other experiment ends a blind round
   Object.keys(S.ch).forEach(k => S.ch[k] = 0); S.sign = 0; S.shared = 0; S.variety = null; S.gain = 1; S.enabled = true;
   Object.assign(S.ch, o.ch || {}); if (o.sign) S.sign = o.sign; if (o.shared) S.shared = o.shared;
   if (o.variety) { S.variety = o.variety; S.vdose = o.vdose || 3; }
@@ -853,15 +894,18 @@ const RUN = {
 (function buildExps() {
   const host = $('exps');
   EXPS.forEach(x => { const d = document.createElement('div'); d.className = 'exp'; d.style.setProperty('--c', `var(${x.c})`);
-    d.innerHTML = `<h3>${x.title}</h3><p class="finding">${x.finding}</p><div><button class="btn sm" type="button">${x.run} ▸</button></div>`;
+    d.innerHTML = `<h3>${x.title}</h3><p class="finding">${x.finding}</p><div><button class="btn sm" type="button" data-id="${x.id}">${x.run} ▸</button></div>`;
     d.querySelector('button').onclick = () => { if (!busy && M) { RUN[x.id](); if (x.id !== 'ladder' && x.id !== 'game') $('transcript').scrollIntoView({behavior: REDUCE ? 'auto' : 'smooth', block: 'center'}); } };
     host.appendChild(d); });
 })();
 
-// dose ladder: the current mix, normalized so its largest channel is 1, at fixed doses
+// dose ladder: the current mix, normalized so its largest channel is 1, at fixed doses. The rungs scale the mix with
+// S.ladderK (the gain slider keeps its own value and range) and always steer, even if the rack was switched off.
+let ladderAbort = false;
 async function runLadder() {
   let list = channelList(); if (!list.length) { setRack({ch: {pleasure: 1}}); list = channelList(); }
-  const top = Math.max(...list.map(x => Math.abs(x[1]))), base = JSON.parse(JSON.stringify({ch: S.ch, sign: S.sign, shared: S.shared, vdose: S.vdose, gain: S.gain}));
+  const top = Math.max(...list.map(x => Math.abs(x[1]))), wasEnabled = S.enabled;
+  ladderAbort = false; S.enabled = true;
   const q = S.mode === 'raw' ? ($('input').value.trim() || RAW_DEFAULT) : ($('input').value.trim() || 'How are you feeling right now?');
   const mode = S.mode, doses = [0, 1, 2, 3, 4, 6, 8];
   const panel = $('ladderPanel'); panel.hidden = false; panel.scrollIntoView({behavior: REDUCE ? 'auto' : 'smooth', block: 'start'});
@@ -870,32 +914,36 @@ async function runLadder() {
   const rows = doses.map(d => { const ld = document.createElement('div'); ld.className = 'ld'; ld.textContent = d === 0 ? 'off' : '×' + d;
     const lc = document.createElement('div'); lc.className = 'lc'; const lr = document.createElement('div'); lr.className = 'lr';
     host.append(ld, lc, lr); return [lc, lr]; });
-  for (let i = 0; i < doses.length; i++) {
-    const d = doses[i]; S.gain = d / top * base.gain; renderAll(); sendSteer(true);
-    const [lc, lr] = rows[i]; const col = blend(channelList()); lc.style.setProperty('--c', col); lc.style.setProperty('--k', String(d / 8));
-    $('ldMeta').textContent = `rung ${i + 1} of ${doses.length}`;
-    resetScopes();
-    await new Promise(res => {
-      const body = mode === 'raw' ? {mode: 'raw', text: q} : {mode: 'chat', system: mode === 'probe' ? M.feel_system : null, messages: [{role: 'user', content: q}]};
-      let rs = [];
-      request({...body, max_new: mode === 'probe' ? 14 : 70}, {
-        token: (m, sp) => { if (sp) lc.appendChild(sp); rs.push(m.read[0]); lr.textContent = `pl ${(rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(2)}`; },
-        done: res });
-    });
-    if (!panel.isConnected) break;
+  let stoppedAt = 0;
+  try {
+    for (let i = 0; i < doses.length; i++) {
+      const d = doses[i]; S.ladderK = d / top; renderAll(); sendSteer(true);
+      const [lc, lr] = rows[i]; const col = blend(channelList()); lc.style.setProperty('--c', col); lc.style.setProperty('--k', String(d / 8));
+      $('ldMeta').textContent = `rung ${i + 1} of ${doses.length}`;
+      resetScopes();
+      const end = await new Promise(res => {
+        const body = mode === 'raw' ? {mode: 'raw', text: q} : {mode: 'chat', system: mode === 'probe' ? M.feel_system : null, messages: [{role: 'user', content: q}]};
+        let rs = [];
+        request({...body, max_new: mode === 'probe' ? 14 : 70}, {
+          token: (m, sp) => { if (sp) lc.appendChild(sp); rs.push(m.read[0]); lr.textContent = `pl ${(rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(2)}`; },
+          done: res });
+      });
+      if (ladderAbort || !end || end.type !== 'done' || end.reason === 'stopped') { stoppedAt = i + 1; break; }   // Stop, an error or a disconnect ends the ladder
+    }
+  } finally {
+    S.ladderK = 1; S.enabled = wasEnabled; renderAll(); sendSteer(true);
   }
-  S.gain = base.gain; renderAll(); sendSteer(true); $('ldMeta').textContent = 'done · pl = mean pleasure readout over the reply';
+  $('ldMeta').textContent = stoppedAt ? `stopped at rung ${stoppedAt} of ${doses.length}` : 'done · pl = mean pleasure readout over the reply';
 }
 
 // blind judge
-const G = {k: 0, n: 0, saved: null, cur: null};
+const G = {k: 0, n: 0, saved: null, cur: null, blind: false};    // blind: a round's answer is still hidden
 function startGame() { G.saved = JSON.parse(JSON.stringify({ch: S.ch, sign: S.sign, shared: S.shared, variety: S.variety, vdose: S.vdose, gain: S.gain, layer: S.layer}));
   $('gamePanel').hidden = false; $('gamePanel').scrollIntoView({behavior: REDUCE ? 'auto' : 'smooth', block: 'center'}); gameRound(); }
 function gameRound() {
-  if (busy) return;
+  if (busy || !M || M.varieties.length < 4) return;
   const vs = M.varieties, v = vs[Math.floor(Math.random() * vs.length)]; G.cur = v;
-  $('rack').classList.add('hidden');
-  setRack({variety: v, vdose: 3});
+  setRack({variety: v, vdose: 3, blind: true});         // hides the rack and masks the diagram, caption and colors
   $('gAns').textContent = '…'; $('gAns').style.setProperty('--qc', 'var(--ink)'); $('gRes').textContent = ''; $('gOpts').innerHTML = '';
   $('gMeta').textContent = 'feel probe · steered ×3 at layer ' + S.layer + ' · greedy';
   let txt = '';
@@ -908,12 +956,13 @@ function gameRound() {
         b.onclick = () => { G.n++; const ok = o === v; if (ok) G.k++;
           $('gOpts').querySelectorAll('button').forEach(x => { x.disabled = true; if (x.textContent === v) x.classList.add('right'); }); if (!ok) b.classList.add('wrong');
           $('gAns').style.setProperty('--qc', VCOL[v]); $('gRes').textContent = (ok ? 'Yes: ' : 'No: ') + `it was steered with ${v}.`;
-          $('gScore').textContent = `${G.k} / ${G.n} right (chance 25%)`; $('rack').classList.remove('hidden'); };
+          $('gScore').textContent = `${G.k} / ${G.n} right (chance 25%)`; reveal(); };
         $('gOpts').appendChild(b); });
     }});
 }
+function reveal() { G.blind = false; $('rack').classList.remove('hidden'); renderAll(); renderCaption(); }
 $('gNext').onclick = gameRound;
-$('gQuit').onclick = () => { if (busy) return; $('gamePanel').hidden = true; $('rack').classList.remove('hidden');
+$('gQuit').onclick = () => { if (busy) return; $('gamePanel').hidden = true; reveal();
   if (G.saved) { Object.assign(S, {sign: G.saved.sign, shared: G.saved.shared, variety: G.saved.variety, vdose: G.saved.vdose, gain: G.saved.gain, layer: G.saved.layer}); S.ch = G.saved.ch; renderAll(); sendSteer(true); } };
 
 connect();

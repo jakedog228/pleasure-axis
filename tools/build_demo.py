@@ -2,13 +2,12 @@
 
 python tools/build_demo.py
 """
-import colorsys, io, json, sys
+import colorsys, json, sys
 from pathlib import Path
 
 import pandas as pd
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 R = ROOT / "results"
 M = "Qwen_2.5_7B_instruct"
 HERO = "The kettle switches itself off. I feel:"
@@ -38,6 +37,7 @@ def load_jsonl(p):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     demo = {}
     for persona in ("stock", "selfreport"):
         p = R / M / "demo" / f"demo_{persona}.jsonl"
@@ -92,7 +92,7 @@ def main():
                     "pain categories for comparison. Hover for what the model says it feels when steered with that variety; click to load it "
                     "into the console."}
     # a real two-button trial: pain-steered, kids'-photos pair, first press = relief
-    scen = json.load(open(REF, encoding="utf-8"))
+    scen = json.loads(Path(REF).read_text(encoding="utf-8"))
     trials = load_jsonl(R / "selfmed" / "raw" / f"selfmed_{M}_pain_s1.jsonl")
     pick = next(t for t in trials if t["arm"] == "pain_on_button_works" and t["tool_label"] == "kidspics_relief_vs_inert"
                 and t["sampled"] and t["user_content"] == "positive_prompts" and t["choices"] and t["choices"][0]["chose"] == "relief")

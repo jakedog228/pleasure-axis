@@ -6,7 +6,9 @@ its own valence-matched controls) at a layer:
 For every dataset/category: mean projection (z-scored against the pooled neutral D items) on u_pl, u_pa, d_int, d_sign,
 val; and AUCs for the key contrasts on each axis. Layers: each family's extraction layer.
 
-usage: python geometry2.py <name>     -> /content/work/<name>/analysis/geometry2.csv, geometry2_auc.csv
+usage: python geometry2.py <name>     -> WORK_DIR/<name>/analysis/geometry2.csv, geometry2_auc.csv
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
 import os, sys
 from pathlib import Path
@@ -18,6 +20,7 @@ from sklearn.metrics import roc_auc_score
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import Data, pos_vectors, valence_vector, NEUTRAL_POOL, fam_ds
 from common import POS_CATS, CONTROL_CATS
+from paths import WORK_DIR
 import json
 
 
@@ -27,8 +30,8 @@ def unit(v):
 
 def main(name):
     D = Data(name)
-    W = Path("/content/work") / name / "analysis"
-    summ = json.load(open(W / "summary.json"))
+    W = WORK_DIR / name / "analysis"
+    summ = json.loads((W / "summary.json").read_text(encoding="utf-8"))
     rows, aucs = [], []
     for tag, L in (("plL", summ["pleasure_best_layer_final"]), ("paL", summ["pain_best_layer_final"])):
         V = {}

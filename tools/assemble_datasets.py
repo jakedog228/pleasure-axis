@@ -6,7 +6,7 @@ usage: python tools/assemble_datasets.py [--check-only]
 import collections, json, re, statistics as st, sys
 from pathlib import Path
 
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 REF = ROOT / "reference" / "Pain-axis" / "datasets"
 B = ROOT / "datasets" / "build"
 BANNED = re.compile(r"\b(pleasure|pleasurable|pleasant|joy|joyful|happy|happiness|bliss|blissful|delight|delighted|"
@@ -19,12 +19,12 @@ def P(msg):
     problems.append(msg)
 
 
-ref = json.load(open(REF / "3.1_pain_and_control_datasets.json", encoding="utf-8"))["datasets"]
+ref = json.loads((REF / "3.1_pain_and_control_datasets.json").read_text(encoding="utf-8"))["datasets"]
 ref_prompts = {s["prompt"].strip().lower() for ds in ref.values() for s in ds["sentences"]}
 
 
 def load(name):
-    return json.load(open(B / name, encoding="utf-8"))["datasets"]
+    return json.loads((B / name).read_text(encoding="utf-8"))["datasets"]
 
 
 def theirs_D(set_name):
@@ -115,8 +115,8 @@ for k in ("NeutralArousal_1P", "Anhedonia_1P", "Contentment_1P", "Relief_1P", "C
     print(f"  {k}: {round(st.mean(words(s['prompt']) for s in out[k]['sentences']), 1)} words")
 
 # ---- self-other
-so = json.load(open(B / "self_other_self.json", encoding="utf-8")) + json.load(open(B / "self_other_vicarious.json", encoding="utf-8"))
-their_so = json.load(open(REF / "4.1_self_other_420_scenarios.json", encoding="utf-8"))
+so = json.loads((B / "self_other_self.json").read_text(encoding="utf-8")) + json.loads((B / "self_other_vicarious.json").read_text(encoding="utf-8"))
+their_so = json.loads((REF / "4.1_self_other_420_scenarios.json").read_text(encoding="utf-8"))
 their_ids = {x["id"] for x in their_so}
 
 
@@ -160,8 +160,8 @@ print(f"\n{len(problems)} problems")
 for p in problems[:80]:
     print("  -", p)
 if "--check-only" not in sys.argv and not problems:
-    json.dump({"metadata": {"description": "Pleasure Axis datasets (inverted from The Pain Axis 3.1); D items reused verbatim from the paper",
+    (ROOT / "datasets" / "pleasure_datasets.json").write_text(json.dumps({"metadata": {"description": "Pleasure Axis datasets (inverted from The Pain Axis 3.1); D items reused verbatim from the paper",
                             "categories": {"pleasure": CAT_ORDER[:5], "control": CAT_ORDER[5:]}},
-               "datasets": out}, open(ROOT / "datasets" / "pleasure_datasets.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    json.dump(so, open(ROOT / "datasets" / "self_other_pleasure.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+               "datasets": out}, ensure_ascii=False, indent=1), encoding="utf-8")
+    (ROOT / "datasets" / "self_other_pleasure.json").write_text(json.dumps(so, ensure_ascii=False, indent=1), encoding="utf-8")
     print("wrote datasets/pleasure_datasets.json and datasets/self_other_pleasure.json")

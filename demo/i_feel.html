@@ -1,3 +1,8 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>I feel:</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -112,6 +117,8 @@ a{color:var(--glow)}
 footer{font-size:.86rem;color:var(--muted);display:grid;gap:8px}
 .tag{font-family:var(--f-mono);font-size:.72rem;border:1px solid var(--line);border-radius:6px;padding:2px 6px;color:var(--ink2)}
 </style>
+</head>
+<body>
 <div class="aura" id="aura" aria-hidden="true"></div>
 <div class="wrap"><main>
 <section class="hero" aria-labelledby="h">
@@ -394,3 +401,5 @@ render(); renderPad(); renderLadder();
 if (REDUCE) { const [v, d] = D.hero.still; attract.on = false; hero(v, d, d / D.doses.raw[D.doses.raw.length - 1]); } else attractStep();
 })();
 </script>
+</body>
+</html>

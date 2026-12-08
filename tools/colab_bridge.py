@@ -7,35 +7,48 @@ A tiny HTTP control server on localhost lets shell commands list / call the note
 usage:  python tools/colab_bridge.py [--ws-port 8781] [--ctl-port 8782] [--no-open]
 State (token, ports, Colab URL) is written to work/colab_bridge.json; log to work/colab_bridge.log.
 """
-import argparse, asyncio, json, logging, os, secrets, threading, webbrowser
+import argparse, asyncio, hmac, json, logging, os, secrets, threading, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import websockets
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
-p = argparse.ArgumentParser()
-p.add_argument("--ws-port", type=int, default=8781)
-p.add_argument("--ctl-port", type=int, default=8782)
-p.add_argument("--no-open", action="store_true")
-p.add_argument("--reuse", action="store_true", help="keep the WebSocket token of the state file (tab may reattach without reload)")
-p.add_argument("--notebook", default="https://colab.research.google.com/notebooks/empty.ipynb",
-               help="notebook URL to attach (a second runtime needs a different notebook)")
-p.add_argument("--state", default="colab_bridge", help="state/log file stem in work/ (a second bridge: colab_bridge2)")
-args = p.parse_args()
-WORK = Path(r"D:\Projects\pleasure\work")
-logging.basicConfig(filename=WORK / f"{args.state}.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-log = logging.getLogger("bridge")
-TOKEN = secrets.token_urlsafe(16)
-if args.reuse and (WORK / f"{args.state}.json").exists():
-    _old = json.loads((WORK / f"{args.state}.json").read_text())
-    _tok = _old.get("token") or _old.get("url", "").split("mcpProxyToken=")[-1].split("&")[0]
-    if _old.get("ws_port") == args.ws_port and _tok:
-        TOKEN = _tok
-CTL_KEY = secrets.token_urlsafe(24)       # required as X-Bridge-Key on every control request (control port is otherwise open)
-URL = f"{args.notebook}#mcpProxyToken={TOKEN}&mcpProxyPort={args.ws_port}"
+WORK = Path(__file__).resolve().parent.parent / "work"
 ORIGINS = ["https://colab.research.google.com", "https://colab.google.com"]
+log = logging.getLogger("bridge")
+args = TOKEN = CTL_KEY = URL = None        # set by configure()
+
+
+def configure(argv=None):
+    """Parse the command line, open the log and pick the pairing token and control key."""
+    global args, TOKEN, CTL_KEY, URL
+    p = argparse.ArgumentParser()
+    p.add_argument("--ws-port", type=int, default=8781)
+    p.add_argument("--ctl-port", type=int, default=8782)
+    p.add_argument("--no-open", action="store_true")
+    p.add_argument("--reuse", action="store_true", help="keep the WebSocket token of the state file (tab may reattach without reload)")
+    p.add_argument("--notebook", default="https://colab.research.google.com/notebooks/empty.ipynb",
+                   help="notebook URL to attach (a second runtime needs a different notebook)")
+    p.add_argument("--state", default="colab_bridge", help="state/log file stem in work/ (a second bridge: colab_bridge2)")
+    args = p.parse_args(argv)
+    logging.basicConfig(filename=WORK / f"{args.state}.log", level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    TOKEN = secrets.token_urlsafe(16)
+    state = WORK / f"{args.state}.json"
+    if args.reuse and state.exists():
+        old = json.loads(state.read_text(encoding="utf-8"))
+        tok = old.get("token") or old.get("url", "").split("mcpProxyToken=")[-1].split("&")[0]
+        if old.get("ws_port") == args.ws_port and tok:
+            TOKEN = tok
+    CTL_KEY = secrets.token_urlsafe(24)       # required as X-Bridge-Key on every control request (control port is otherwise open)
+    URL = f"{args.notebook}#mcpProxyToken={TOKEN}&mcpProxyPort={args.ws_port}"
+
+
+def same_secret(supplied, expected):
+    """Constant-time comparison of two secrets (False if either is missing)."""
+    return bool(supplied) and bool(expected) and hmac.compare_digest(str(supplied).encode(), str(expected).encode())
 
 
 class Session:
@@ -91,10 +104,12 @@ S = Session()
 
 
 def check_token(conn, request):
-    if f"access_token={TOKEN}" in request.path:
-        return None
+    """The tab proves it holds the pairing token, as ?access_token=<token> or an Authorization: Bearer header."""
+    supplied = parse_qs(urlsplit(request.path).query).get("access_token", [""])[0]
     auth = request.headers.get("Authorization", "")
-    if auth.lower().startswith("bearer ") and auth.split(None, 1)[1] == TOKEN:
+    if not supplied and auth.lower().startswith("bearer "):
+        supplied = auth.split(None, 1)[1].strip()
+    if same_secret(supplied, TOKEN):
         return None
     return Response(403, "Bad authorization token", Headers([]))
 
@@ -139,7 +154,7 @@ class Ctl(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def _authorized(self, post=False):
-        if self.headers.get("X-Bridge-Key") != CTL_KEY:
+        if not same_secret(self.headers.get("X-Bridge-Key"), CTL_KEY):
             self._send(403, {"error": "missing or bad X-Bridge-Key"}); return False
         if post and not (self.headers.get("Content-Type") or "").startswith("application/json"):
             self._send(415, {"error": "Content-Type must be application/json"}); return False
@@ -183,7 +198,8 @@ async def main():
         srv = ThreadingHTTPServer(("127.0.0.1", args.ctl_port), Ctl)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         (WORK / f"{args.state}.json").write_text(json.dumps({"ws_port": args.ws_port, "ctl_port": args.ctl_port, "url": URL,
-                                                            "token": TOKEN, "ctl_key": CTL_KEY, "pid": os.getpid()}))
+                                                            "token": TOKEN, "ctl_key": CTL_KEY, "pid": os.getpid()}),
+                                                encoding="utf-8")
         log.info("listening ws://localhost:%d (control http://127.0.0.1:%d)", args.ws_port, args.ctl_port)
         print("bridge ready; control port", args.ctl_port, flush=True)
         if not args.no_open:
@@ -191,4 +207,6 @@ async def main():
         await asyncio.Future()
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    configure()
+    asyncio.run(main())

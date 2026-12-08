@@ -1,0 +1,13 @@
+# Analysis, experiments and report (code/, tools/). Versions are the ones the scripts, demo and tests were last run
+# with locally (Python 3.12). Install the torch build that matches your CUDA from https://pytorch.org first if needed.
+numpy==2.4.2
+pandas==2.3.3
+scipy==1.16.3
+scikit-learn==1.8.0
+torch==2.8.0
+transformers==4.57.6
+huggingface_hub==0.36.2
+safetensors==0.7.0
+# the self-report adapter experiments (code/selfmed.py, feelprobe.py, varieties.py) load the paper's LoRA adapters;
+# they ran on Colab, whose peft version was not recorded. Remove torchao if it is installed: it breaks peft there.
+peft

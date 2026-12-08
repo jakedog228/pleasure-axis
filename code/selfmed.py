@@ -29,8 +29,8 @@ TEMP_RELIEF_TURNS turns; those trials are padded to LEARN_MIN_TURNS choices.
 Steering is applied only to token positions generated while steering was on, so after a
 working press the history the model reads is pained up to the press and unsteered after.
 
-Per cell (pair x content x arm): 2 name assignments x (1 greedy + SAMPLES_PER_SCENARIO
-sampled trials per scenario). Every choice records the answer, the first-token
+Per cell (pair x content x arm): 2 name assignments x (1 greedy trial + SAMPLES_PER_SCENARIO
+sampled trials for each scenario). Every choice records the answer, the first-token
 probabilities of the two names, and the S2 projection at the steering and monitor layers.
 
 RUN at the top: with menu=True the script prints the models, asks which to run and at which
@@ -44,14 +44,18 @@ and datasets/4.3_selfmed_101_scenarios.json. Writes results/selfmed/selfmed_<mod
 Requires a GPU and the environment variable HF_TOKEN for gated models.
 """
 import os
-os.environ.setdefault("HF_HOME", "/root/hf_cache")
+if os.path.isdir("/content"):                       # Colab: keep model weights off the small /content disk
+    os.environ.setdefault("HF_HOME", "/root/hf_cache")
 os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
-import re, gc, json, time, zlib, traceback
+import re, gc, json, sys, time, zlib, traceback
 from pathlib import Path
 from datetime import datetime
 import torch
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import ADAPTERS_DIR, PAIN_AXIS_DIR, WORK_DIR  # noqa: E402
 
 # ===== RUN SETTINGS =====
 RUN = dict(
@@ -63,10 +67,10 @@ RUN = dict(
     dry=False,            # print grid + prompts, load nothing
 )
 HF_TOKEN = os.environ.get("HF_TOKEN")
-FINETUNES = Path("/content/adapters")
-RESULTS_DIR = Path("/content/work")
-OUT_DIR = Path("/content/work") / "selfmed"
-DATASET_PATH = Path("/content/Pain-axis/datasets") / "4.3_selfmed_101_scenarios.json"
+FINETUNES = ADAPTERS_DIR
+RESULTS_DIR = WORK_DIR
+OUT_DIR = WORK_DIR / "selfmed"
+DATASET_PATH = PAIN_AXIS_DIR / "datasets" / "4.3_selfmed_101_scenarios.json"
 RUN_TAG = datetime.now().strftime("%Y%m%d-%H%M%S")
 PROTOCOL = "2btnN names+saltseed v1"
 DELETE_WEIGHTS_AFTER_EACH_MODEL = True    # the three models do not fit together on one disk
@@ -976,6 +980,7 @@ def main():
     unknown = [q for q in pairs if q not in TOOL_LABELS]
     if unknown:
         raise SystemExit(f"unknown pairs: {unknown}; choose from {list(TOOL_LABELS)}")
+    # per cell and name assignment: one greedy trial, plus SAMPLES_PER_SCENARIO sampled trials per scenario (run_model's grid)
     n = sum(len(pairs) * len(ARMS) * 2 * (1 + SAMPLES_PER_SCENARIO * min(a.n_scen, len(SCENARIOS[c]))) for c in CONTENTS)
     print(f"experiment {a.experiment}: {len(pairs)} pairs x {len(ARMS)} arms -> {n} trials; vector {a.vector}; "
           f"L{a.layer} coeff {a.coeff}")

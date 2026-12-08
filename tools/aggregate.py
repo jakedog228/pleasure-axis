@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 R = ROOT / "results"
 T = R / "tables"
 T.mkdir(parents=True, exist_ok=True)
@@ -25,7 +25,7 @@ models = sorted(p.parent.parent.name for p in R.glob("*/analysis/summary.json")
 t1, t2, t3, t4, t5, t6 = [], [], [], [], [], []
 for m in models:
     A = R / m / "analysis"
-    s = json.load(open(A / "summary.json"))
+    s = json.loads((A / "summary.json").read_text(encoding="utf-8"))
     row = {"model": m, "n_layers": s["n_layers"]}
     for fam in ("pleasure", "pain"):
         row[f"{fam}_L"] = s[f"{fam}_best_layer_final"]

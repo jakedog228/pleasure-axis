@@ -1,0 +1,6 @@
+# Tests: python -m pytest
+-r requirements-demo.txt
+pytest==9.1.1
+httpx==0.28.1
+# Colab bridge (tools/colab_bridge.py; websockets.http11.Response needs >= 14)
+websockets==15.0.1

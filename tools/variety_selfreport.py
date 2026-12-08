@@ -61,19 +61,18 @@ def items():
             sets.append({"set": sid, "answers": [{"id": f"{sid}_{i:02d}", "text": short(r.answer)} for i, r in enumerate(order)]})
             key.update({f"{sid}_{i:02d}": r.vector for i, r in enumerate(order)})
     names = [NAMES.get(v, v) for v in present]
-    json.dump({"names": names, "name_to_key": {NAMES.get(v, v): v for v in present}, "sets": sets},
-              open(J / "items.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    json.dump(key, open(J / "key.json", "w"), indent=1)
+    (J / "items.json").write_text(json.dumps({"names": names, "name_to_key": {NAMES.get(v, v): v for v in present}, "sets": sets}, ensure_ascii=False, indent=1), encoding="utf-8")
+    (J / "key.json").write_text(json.dumps(key, indent=1), encoding="utf-8")
     print(len(sets), "sets of", len(present), "answers ->", J / "items.json")
 
 
 def score():
-    it = json.load(open(J / "items.json", encoding="utf-8"))
-    key = json.load(open(J / "key.json"))
+    it = json.loads((J / "items.json").read_text(encoding="utf-8"))
+    key = json.loads((J / "key.json").read_text(encoding="utf-8"))
     n2k = {k.lower(): v for k, v in it["name_to_key"].items()}
     rows = []
     for f in sorted(J.glob("labels_*.json")):
-        lab = json.load(open(f, encoding="utf-8"))
+        lab = json.loads(Path(f).read_text(encoding="utf-8"))
         for x in lab["labels"]:
             guess = n2k.get(x["variety"].strip().lower(), x["variety"])
             rows.append({"judge": f.stem, "id": x["id"], "set": x["id"].rsplit("_", 1)[0], "truth": key[x["id"]], "guess": guess,

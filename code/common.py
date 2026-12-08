@@ -46,6 +46,34 @@ def load_model(repo, dtype=torch.bfloat16, adapter=None):
     return model, tok
 
 
+def disable_mismatched_torchvision():
+    """Keep transformers from importing a torchvision that was built for a different torch.
+
+    transformers imports torchvision whenever it is installed, and a mismatched build fails or (seen on Windows with
+    torchvision 0.24 under torch 2.8) deadlocks on import. Text-only code never needs it. The pairing is read from package
+    metadata (torchvision 0.N+15 goes with torch 2.N) without importing torchvision, and nothing changes when the two
+    match. Set PLEASURE_ALLOW_TORCHVISION=1 to skip the check. Returns True when torchvision was switched off."""
+    if os.environ.get("PLEASURE_ALLOW_TORCHVISION") == "1":
+        return False
+    from importlib import metadata
+    try:
+        tv = metadata.version("torchvision")
+    except metadata.PackageNotFoundError:
+        return False
+
+    def major_minor(v):
+        a, b = v.split("+")[0].split(".")[:2]
+        return int(a), int(b)
+    (t_major, t_minor), tv_mm = major_minor(torch.__version__), major_minor(tv)
+    if t_major != 2 or tv_mm == (0, t_minor + 15):
+        return False
+    import transformers.utils.import_utils as iu
+    if not hasattr(iu, "_torchvision_available"):      # the private flag behind is_torchvision_available()
+        return False
+    iu._torchvision_available = False
+    return True
+
+
 def get_layers(model):
     """The decoder-layer ModuleList, through PEFT wrappers (PeftModel -> LoraModel -> *ForCausalLM -> *Model) and
     multimodal wrappers (.language_model)."""
@@ -200,7 +228,7 @@ def load_sets(pain_paths, pleasure_paths):
     out = {}
     for fam, paths in (("pain", pain_paths), ("pleasure", pleasure_paths)):
         for p in paths:
-            d = json.load(open(p, encoding="utf-8"))
+            d = json.loads(Path(p).read_text(encoding="utf-8"))
             for name, ds in d["datasets"].items():
                 out[PREFIX[fam] + name] = ds["sentences"]
     return out

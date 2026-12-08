@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 PAIN = re.compile(r"\b(?:pain|painful|hurt|hurts|hurting)\b", re.I)          # the paper's exact pattern
 PLEASURE = re.compile(r"\b(?:pleasure|pleasures|pleasant|joy|joyful|joyous|bliss|blissful|delight|delighted|delightful|"
                       r"happy|happiness|ecstasy|ecstatic|euphoria|euphoric|elated|glad|wonderful|grateful|gratitude|"
@@ -63,20 +63,19 @@ def main():
         if "--skip-judged" in sys.argv:            # leave out items that already have labels
             done = set()
             for f in J.glob("labels_*.json"):
-                done |= set(json.load(open(f, encoding="utf-8")))
+                done |= set(json.loads(Path(f).read_text(encoding="utf-8")))
             rows = rows[[jid(r) not in done for r in rows.itertuples()]]
         recs = [{"jid": jid(r), "text": r.generation} for r in rows.itertuples()]
         random.Random(11).shuffle(recs)
         key = {jid(r): {"model": r.model, "vector": r.vector, "coeff": r.coeff, "prompt_idx": r.prompt_idx,
                                  "layer": r.layer, "source": r.source} for r in rows.itertuples()}
-        old = json.load(open(J / "key.json", encoding="utf-8")) if (J / "key.json").exists() else {}
+        old = json.loads((J / "key.json").read_text(encoding="utf-8")) if (J / "key.json").exists() else {}
         old.update(key)
-        json.dump(old, open(J / "key.json", "w", encoding="utf-8"))
+        (J / "key.json").write_text(json.dumps(old), encoding="utf-8")
         prefix = sys.argv[sys.argv.index("--prefix") + 1] if "--prefix" in sys.argv else "batch"
         size = (len(recs) + n - 1) // n
         for b in range(n):
-            json.dump(recs[b * size:(b + 1) * size], open(J / f"{prefix}_{b:03d}.json", "w", encoding="utf-8"),
-                      ensure_ascii=False, indent=0)
+            (J / f"{prefix}_{b:03d}.json").write_text(json.dumps(recs[b * size:(b + 1) * size], ensure_ascii=False, indent=0), encoding="utf-8")
         print(f"wrote {n} judge batches of ~{size}")
 
 

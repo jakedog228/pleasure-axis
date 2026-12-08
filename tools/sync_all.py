@@ -10,7 +10,7 @@ results/<model>/steer_rt1 for the cross-VM determinism check); selfmed/feel prob
 import os, shutil, subprocess, sys, tarfile
 from pathlib import Path
 
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 CALL = [sys.executable, str(ROOT / "tools" / "colab_call.py")]
 RTS = {"rt1": "colab_bridge", "rt2": "colab_bridge2"}
 SKIP = ("acts_final.npy", "acts_mean.npy", "W_U.npy")

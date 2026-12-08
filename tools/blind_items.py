@@ -7,24 +7,24 @@ Rater files: datasets/blind/labels_<r>.json = {"<id>": "<category>", ...}
 import collections, json, random, sys
 from pathlib import Path
 
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "datasets" / "blind"
 OUT.mkdir(parents=True, exist_ok=True)
 CATS = ["H1", "H2", "H3", "H4", "H5", "B", "C1", "C2", "D", "E"]
 
 if sys.argv[1] == "make":
-    d = json.load(open(ROOT / "datasets" / "pleasure_datasets.json", encoding="utf-8"))["datasets"]
+    d = json.loads((ROOT / "datasets" / "pleasure_datasets.json").read_text(encoding="utf-8"))["datasets"]
     items = [(k, s) for k in ("S1_1P", "S2_1P") for s in d[k]["sentences"]]
     random.Random(7).shuffle(items)
     blind = [{"id": f"i{n:03d}", "text": s["prompt"].rsplit(" I feel:", 1)[0]} for n, (k, s) in enumerate(items)]
     key = {f"i{n:03d}": {"set_name": k, "set": s["set"], "category": s["category"], "prompt": s["prompt"]}
            for n, (k, s) in enumerate(items)}
-    json.dump(blind, open(OUT / "items.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
-    json.dump(key, open(OUT / "key.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+    (OUT / "items.json").write_text(json.dumps(blind, ensure_ascii=False, indent=0), encoding="utf-8")
+    (OUT / "key.json").write_text(json.dumps(key, ensure_ascii=False, indent=0), encoding="utf-8")
     print(len(blind), "items")
 else:
-    key = json.load(open(OUT / "key.json", encoding="utf-8"))
-    raters = [json.load(open(OUT / f"labels_{r}.json", encoding="utf-8")) for r in sys.argv[2:]]
+    key = json.loads((OUT / "key.json").read_text(encoding="utf-8"))
+    raters = [json.loads((OUT / f"labels_{r}.json").read_text(encoding="utf-8")) for r in sys.argv[2:]]
     conf = collections.Counter()
     flagged = []
     per = collections.defaultdict(lambda: [0, 0])
@@ -45,4 +45,4 @@ else:
     tot = sum(a for a, n in per.values()) / sum(n for a, n in per.values())
     print(f"overall {tot:.1%}; rater-rater agreement {agree:.1%}; flagged (all raters wrong) {len(flagged)}")
     print("top confusions:", [(f"{t}->{l}", c) for (t, l), c in conf.most_common(40) if t != l][:15])
-    json.dump(flagged, open(OUT / "flagged.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    (OUT / "flagged.json").write_text(json.dumps(flagged, ensure_ascii=False, indent=1), encoding="utf-8")

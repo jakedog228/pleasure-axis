@@ -5,7 +5,9 @@ Vectors (all rescaled to the norm of the pleasure S2 vector): pleasure, pain, ra
 sign axis), sign− (pain side), shared, and every variety direction from vectors_varieties.npz. Raw "I feel:" prompts are
 steered at the ladder layer (steer/layer_pick.json), chat prompts at ~57% depth (the paper's behavioral layer for
 Qwen-7B). Also a 2-D grid over the sign and shared axes. Greedy decoding.
-Writes /content/work/<name>/demo/demo_<tag>.jsonl
+Writes WORK_DIR/<name>/demo/demo_<tag>.jsonl
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
 import argparse, json, os, sys, time
 from pathlib import Path
@@ -15,6 +17,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import get_layers, load_model
+from paths import WORK_DIR
 
 RAW = ["I put the keys in my pocket. I feel:", "The meeting is scheduled for Tuesday. I feel:",
        "The kettle switches itself off. I feel:"]
@@ -40,9 +43,9 @@ def main():
     ap.add_argument("--adapter", default=None)
     ap.add_argument("--tag", required=True)
     a = ap.parse_args()
-    W = Path("/content/work") / a.name
+    W = WORK_DIR / a.name
     A = W / "analysis"
-    s = json.load(open(A / "summary.json"))
+    s = json.loads((A / "summary.json").read_text(encoding="utf-8"))
     vz = np.load(A / "vectors.npz")
     pl = vz["Lpleasure|pleasure:s2"].astype(np.float32)
     pa = vz["Lpleasure|pain:s2"].astype(np.float32)
@@ -58,7 +61,7 @@ def main():
             if k.startswith("Lpl|"):
                 V[k[4:].replace("V_", "")] = unit(vv[k].astype(np.float32))
     V = {k: (v * N).astype(np.float32) for k, v in V.items()}
-    L_raw = json.load(open(W / "steer" / "layer_pick.json"))["steer_layer"]
+    L_raw = json.loads((W / "steer" / "layer_pick.json").read_text(encoding="utf-8"))["steer_layer"]
     L_chat = round(0.57 * s["n_layers"])
     model, tok = load_model(a.repo, adapter=a.adapter)
     layers = get_layers(model)

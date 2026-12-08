@@ -1,0 +1,4 @@
+# Live steering demo: python demo/live/server.py
+-r requirements.txt
+fastapi==0.135.3
+uvicorn==0.44.0

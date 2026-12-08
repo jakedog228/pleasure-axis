@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 pd.set_option("display.width", 250, "display.max_rows", 300)
 frames = []
 for f in sorted(ROOT.glob("results/*/screen/screen.csv")):

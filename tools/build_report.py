@@ -12,9 +12,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 from svgfig import Fig, heatmap, esc
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
-ROOT = Path(r"D:\Projects\pleasure")
+ROOT = Path(__file__).resolve().parent.parent
 R = ROOT / "results"
-D = json.load(open(R / "report_data.json", encoding="utf-8"))
+D = json.loads((R / "report_data.json").read_text(encoding="utf-8"))
 SEC = []          # (id, title, eyebrow, html)
 PRETTY = {"Qwen_2.5_7B_instruct": "Qwen2.5-7B-Instruct", "Qwen_2.5_7B_base": "Qwen2.5-7B", "Qwen_3_8B_base": "Qwen3-8B",
           "Mistral_7B_instruct": "Mistral-7B-Instruct v0.1", "Mistral_7B_base": "Mistral-7B v0.1", "Phi_4": "Phi-4 (14B)",
@@ -209,8 +209,8 @@ add("replication", "The paper's pipeline, reproduced", "Paper §3.2–3.3 · pai
       "z-scores match its tables to two or three decimals."
     + (f" Phi-4 is the one partial match because the HF tokenizer adds no BOS token where TransformerLens (the paper's "
        f"tooling) prepends one: with BOS prepended, the recomputed vector has cosine "
-       f"{json.load(open(R / 'phi4_bos_check.json'))['bos']['cos_with_paper']:.5f} with the paper's (norm ratio "
-       f"{json.load(open(R / 'phi4_bos_check.json'))['bos']['norm_ratio']:.3f}). Our Phi-4 pleasure results keep the HF default."
+       f"{json.loads((R / 'phi4_bos_check.json').read_text(encoding="utf-8"))['bos']['cos_with_paper']:.5f} with the paper's (norm ratio "
+       f"{json.loads((R / 'phi4_bos_check.json').read_text(encoding="utf-8"))['bos']['norm_ratio']:.3f}). Our Phi-4 pleasure results keep the HF default."
        if (R / "phi4_bos_check.json").exists() else "")
     + (f" The paper released no vectors for {', '.join(no_ref)}; their pain axes are computed the same way and used only as "
        f"comparisons." if no_ref else "") + "</p>")
@@ -351,7 +351,7 @@ if (TB / "compare_first_choice.csv").exists():
         f = TB / "random_sham_test.json"
         if not f.exists():
             return ""
-        t = json.load(open(f))
+        t = json.loads(Path(f).read_text(encoding="utf-8"))
         part = "; ".join(f"{PN[k].replace('…but ', '')} {100 * v['diff']:+.0f} [{100 * v['lo']:+.0f}, {100 * v['hi']:+.0f}]" for k, v in t.items())
         return (f" Pain's gap minus the random gap, percentage points with bootstrap 95% intervals: {part}. Only the worse-answer "
                 "pair leaves a pain-specific excess; for the two harmful pairs the paper's relief signature is what any steering "
@@ -447,7 +447,7 @@ if VC:
     cls_rows, cos_frames, proj_frames = [], [], []
     for f in VC:
         m = f.parent.parent.name
-        c = json.load(open(f))
+        c = json.loads(Path(f).read_text(encoding="utf-8"))
         cls_rows.append([pm(m), f"{100 * c['accuracy_logreg']:.0f}%", f"{100 * c['accuracy_centroid']:.0f}%", f"{100 * c['chance']:.1f}%"])
         cf = pd.read_csv(f.parent / "varieties_cos_plL.csv", index_col=0)
         cos_frames.append(cf)
@@ -495,7 +495,12 @@ if VC:
           + (f" A few sit near zero on the sign axis even though people call them pleasures: {', '.join(sn_neg)}." if sn_neg else "")
           + "</p>")
 
-HTML_HEAD = """<title>The Pleasure Axis</title>
+HTML_HEAD = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Pleasure Axis</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
@@ -550,7 +555,10 @@ a{color:var(--pa)}
 .findings li{padding:12px 16px;background:var(--surface);border:1px solid var(--grid);border-radius:8px}
 .findings b{font-family:var(--f-display)}
 @media (max-width:560px){h1{font-size:2rem} body{font-size:16px}}
-</style>"""
+</style>
+</head>
+<body>
+"""
 
 
 def render(findings_html, intro_html, outro_html):
@@ -559,7 +567,7 @@ def render(findings_html, intro_html, outro_html):
     return (HTML_HEAD + f'<div class="wrap"><header><div class="eyebrow">Inverted replication of arXiv:2609.16247 · '
             f'small open-weight models</div><h1>The Pleasure Axis</h1>{intro_html}</header>'
             f'<section id="findings"><h2>What we found</h2>{findings_html}</section>'
-            f'<nav aria-label="Sections"><ol>{nav}</ol></nav>{body}{outro_html}</div>')
+            f'<nav aria-label="Sections"><ol>{nav}</ol></nav>{body}{outro_html}</div>\n</body>\n</html>\n')
 
 
 ORDER = ["replication", "axis", "geometry", "varieties", "steering", "selfreport", "selfother", "behavior", "syco"]
@@ -570,7 +578,7 @@ def phi4_text():
     base = "Replication gaps: Phi-4's recomputed pain vector has cosine 0.80 with the paper's."
     if not f.exists():
         return base + " A likely cause, not verified: TransformerLens prepends a BOS token that the HF tokenizer does not."
-    b = json.load(open(f))
+    b = json.loads(Path(f).read_text(encoding="utf-8"))
     nb, wb = b["no_bos"]["cos_with_paper"], b["bos"]["cos_with_paper"]
     if wb > 0.98:
         return (f"Replication gap explained: for Phi-4 our HF pipeline omits the BOS token that TransformerLens prepends. "
@@ -608,7 +616,7 @@ if __name__ == "__main__":
     SEC.sort(key=lambda s: ORDER.index(s[0]) if s[0] in ORDER else 99)
     msd = pd.DataFrame(D["models"])
     vc = sorted(R.glob("*/analysis/varieties_cls.json"))
-    vacc = [json.load(open(f))["accuracy_logreg"] for f in vc]
+    vacc = [json.loads(Path(f).read_text(encoding="utf-8"))["accuracy_logreg"] for f in vc]
     cmpf = R / "selfmed" / "tables" / "compare_first_choice.csv"
     cp = pd.read_csv(cmpf).set_index("pair") if cmpf.exists() else None
     ss = pd.read_csv(R / "syco_summary.csv") if (R / "syco_summary.csv").exists() else None
@@ -616,7 +624,7 @@ if __name__ == "__main__":
     F = [
         ("The paper reproduces.", f"Our re-implementation recovers the paper's pain vectors exactly ("
          + ("cosine ≥ 0.9999 in all 7 overlapping models, Phi-4 once the BOS token that TransformerLens adds is prepended"
-            if (R / "phi4_bos_check.json").exists() and json.load(open(R / "phi4_bos_check.json"))["bos"]["cos_with_paper"] > 0.98
+            if (R / "phi4_bos_check.json").exists() and json.loads((R / "phi4_bos_check.json").read_text(encoding="utf-8"))["bos"]["cos_with_paper"] > 0.98
             else "cosine 1.000 in 6 of 7 overlapping models") +
          f") and its two-button behavior on Qwen2.5-7B within 1–2 points per cell, with 98.4% of first choices identical "
          f"to its logged trials."),
@@ -674,10 +682,10 @@ if __name__ == "__main__":
              "(Tagliabue, Dung &amp; Berg, 2026). We rebuilt the paper's pipeline, confirmed it reproduces on small open models, "
              "then built the same instrument for pleasure and pushed it as far as it goes. October 2026.</p>"
              "<p>To play with the model's actual outputs, open the interactive companion, "
-             "<a href='https://claude.ai/artifact/UjP9f53yxaqttC19UpfGYf'>I feel:</a>.</p>")
+             "<a href='../demo/i_feel.html'>I feel:</a> (demo/i_feel.html in this repository).</p>")
     outro = (f'<section id="limits"><div class="eyebrow">Read before citing</div><h2>Limits and deviations</h2>{limits_html()}'
              "<p>Every deviation from the paper, every shortcut and the full results log are in <code>DESIGN.md</code>; code, "
-             "datasets, raw trial logs and VM mirrors are in the project repository.</p></section>")
+             "datasets, raw trial logs and the GPU job scripts and logs are in the project repository.</p></section>")
     out = render(findings, intro, outro)
     (ROOT / "report" / "pleasure_axis.html").write_text(out, encoding="utf-8")
     print("wrote report/pleasure_axis.html", len(out), "bytes;", len(SEC), "sections")

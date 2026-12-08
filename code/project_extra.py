@@ -4,7 +4,9 @@ usage: python project_extra.py <repo> <name> <dataset.json> [<dataset.json> ...]
 For each family's extraction layer: z on the pleasure S2 axis (reference = pl/S2_1P, the paper's convention), on the
 pain S2 axis (reference = pa/S2_1P), and on the shared / sign axes (reference = the pooled neutral D items), per
 category of the extra set; the same numbers for the families' own categories are written alongside for comparison.
-Writes /content/work/<name>/analysis/project_extra.csv
+Writes WORK_DIR/<name>/analysis/project_extra.csv
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
 import json, os, sys
 from pathlib import Path
@@ -15,6 +17,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import extract, load_model
 from analyze import Data, NEUTRAL_POOL
+from paths import WORK_DIR
 
 
 def unit(v):
@@ -23,13 +26,13 @@ def unit(v):
 
 def main():
     repo, name, files = sys.argv[1], sys.argv[2], sys.argv[3:]
-    W = Path("/content/work") / name / "analysis"
-    summ = json.load(open(W / "summary.json"))
+    W = WORK_DIR / name / "analysis"
+    summ = json.loads((W / "summary.json").read_text(encoding="utf-8"))
     vz = np.load(W / "vectors.npz")
     D = Data(name)
     prompts, cats, sets_ = [], [], []
     for f in files:
-        for k, ds in json.load(open(f, encoding="utf-8"))["datasets"].items():
+        for k, ds in json.loads(Path(f).read_text(encoding="utf-8"))["datasets"].items():
             for s in ds["sentences"]:
                 prompts.append(s["prompt"]); cats.append(f"{k}:{s['category']}"); sets_.append(k)
     model, tok = load_model(repo)

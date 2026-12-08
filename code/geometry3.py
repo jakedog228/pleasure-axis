@@ -18,6 +18,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyze import Data, pos_vectors
 from common import CONTROL_CATS, POS_CATS, _pca_basis, project_out
+from paths import WORK_DIR
 
 
 def unit(v):
@@ -26,8 +27,8 @@ def unit(v):
 
 def main(name):
     D = Data(name)
-    W = Path("/content/work") / name / "analysis"
-    s = json.load(open(W / "summary.json"))
+    W = WORK_DIR / name / "analysis"
+    s = json.loads((W / "summary.json").read_text(encoding="utf-8"))
     L = s["pleasure_best_layer_final"]
     cat_vecs, means = {}, {}
     for fam, ds in (("pleasure", "pl/S2_1P"), ("pain", "pa/S2_1P")):
@@ -56,7 +57,7 @@ def main(name):
     V.update(pos_vectors(D, "pleasure", L))
     V.update(pos_vectors(D, "pain", L))
     upl, upa = unit(V["pleasure:s2"]), unit(V["pain:s2"])
-    WU = np.load(Path("/content/work") / name / "W_U.npy", mmap_mode="r")
+    WU = np.load(WORK_DIR / name / "W_U.npy", mmap_mode="r")
     from transformers import AutoTokenizer
     tok = AutoTokenizer.from_pretrained(D.meta["repo"])
     urows = []

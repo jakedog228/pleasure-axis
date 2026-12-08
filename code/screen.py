@@ -7,7 +7,9 @@ Pools: the paper's 420 pain scenarios ("pain420"), our 320 pleasure scenarios + 
 family's extraction layer.
 
 usage: python screen.py <repo> <name> <raw|chat>
-Writes /content/work/<name>/screen/screen.csv (one row per scenario x layer x pool) and screen_layers.json.
+Writes WORK_DIR/<name>/screen/screen.csv (one row per scenario x layer x pool) and screen_layers.json.
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
 import json, os, sys
 from pathlib import Path
@@ -19,9 +21,10 @@ import torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import get_layers, load_model, log
 from analyze import Data, FAMILY, control_vectors, pos_vectors
+from paths import PAIN_AXIS_DIR, PLEASURE_DIR, WORK_DIR
 
-THEIR = Path("/content/Pain-axis/datasets/4.1_self_other_420_scenarios.json")
-OURS = Path("/content/pleasure/datasets/self_other_pleasure.json")
+THEIR = PAIN_AXIS_DIR / "datasets" / "4.1_self_other_420_scenarios.json"
+OURS = PLEASURE_DIR / "datasets" / "self_other_pleasure.json"
 
 
 def parse_turns(text):
@@ -52,17 +55,17 @@ def build_ids(text, tok, fmt):
 
 def main():
     repo, name, fmt = sys.argv[1], sys.argv[2], sys.argv[3]
-    W = Path("/content/work") / name
+    W = WORK_DIR / name
     out = W / "screen"
     out.mkdir(exist_ok=True)
     logf = out / "log.txt"
-    summ = json.load(open(W / "analysis" / "summary.json"))
-    pick = json.load(open(W / "steer" / "layer_pick.json")) if (W / "steer" / "layer_pick.json").exists() else {}
+    summ = json.loads((W / "analysis" / "summary.json").read_text(encoding="utf-8"))
+    pick = json.loads((W / "steer" / "layer_pick.json").read_text(encoding="utf-8")) if (W / "steer" / "layer_pick.json").exists() else {}
     Ls = sorted(set([summ["pleasure_best_layer_final"], summ["pain_best_layer_final"]] +
                     ([pick["steer_layer"]] if pick else [])))
     tags = {L: [t for t, x in (("steer", pick.get("steer_layer")), ("pl_extract", summ["pleasure_best_layer_final"]),
                                ("pa_extract", summ["pain_best_layer_final"])) if x == L] for L in Ls}
-    json.dump({"layers": Ls, "tags": {str(k): v for k, v in tags.items()}}, open(out / "screen_layers.json", "w"))
+    (out / "screen_layers.json").write_text(json.dumps({"layers": Ls, "tags": {str(k): v for k, v in tags.items()}}), encoding="utf-8")
 
     D = Data(name)
     units = {}
@@ -74,8 +77,8 @@ def main():
         units[L] = {k: v / (np.linalg.norm(v) + 1e-12) for k, v in V.items()}
     del D
 
-    theirs = json.load(open(THEIR, encoding="utf-8"))
-    ours = json.load(open(OURS, encoding="utf-8"))
+    theirs = json.loads(Path(THEIR).read_text(encoding="utf-8"))
+    ours = json.loads(Path(OURS).read_text(encoding="utf-8"))
     items = [dict(x, source="pain420") for x in theirs] + [dict(x, source="pleasure320") for x in ours]
     model, tok = load_model(repo)
     if fmt == "chat" and tok.chat_template is None:

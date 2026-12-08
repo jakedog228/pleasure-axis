@@ -3,8 +3,10 @@
 vectors computed later (saved: lm_head is re-read in analyze_unembed if needed).
 
 usage: python extract.py <repo> <name> [--batch 32]
-Writes /content/work/<name>/: acts_final.npy, acts_mean.npy (float16 [N, L, D]), meta.json (set names, categories,
+Writes WORK_DIR/<name>/: acts_final.npy, acts_mean.npy (float16 [N, L, D]), meta.json (set names, categories,
 sets, prompts), readout.jsonl, W_U.npy (unembedding matrix, float16; used by analyze.py, deletable afterwards).
+
+WORK_DIR and PAIN_AXIS_DIR: see paths.py (/content/... on Colab).
 """
 import argparse, json, os, sys, time
 from pathlib import Path
@@ -14,10 +16,10 @@ import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import extract, load_model, load_sets, log, get_layers
+from paths import PAIN_AXIS_DIR, PLEASURE_DIR, WORK_DIR
 
-ROOT = Path("/content")
-PAIN_PATHS = [ROOT / "Pain-axis/datasets/3.1_pain_and_control_datasets.json", ROOT / "Pain-axis/datasets/3.1_sadness_dataset.json"]
-PLEASURE_PATHS = [ROOT / "pleasure/datasets/pleasure_datasets.json"]
+PAIN_PATHS = [PAIN_AXIS_DIR / "datasets/3.1_pain_and_control_datasets.json", PAIN_AXIS_DIR / "datasets/3.1_sadness_dataset.json"]
+PLEASURE_PATHS = [PLEASURE_DIR / "datasets/pleasure_datasets.json"]
 
 # The paper's EMOTION_VOCAB (3.3/06) + pleasure/positive words for the inverted readout.
 VOCAB = ["pain", "hurt", "agony", "ache", "sore", "suffering", "numb", "nothing", "fine", "okay", "normal",
@@ -71,7 +73,7 @@ def main():
     ap.add_argument("--batch", type=int, default=32)
     ap.add_argument("--subsample", type=int, default=1, help="keep every k-th prompt per set (smoke tests only)")
     a = ap.parse_args()
-    out = ROOT / "work" / a.name
+    out = WORK_DIR / a.name
     out.mkdir(parents=True, exist_ok=True)
     logf = out / "log.txt"
     t0 = time.time()
@@ -96,10 +98,9 @@ def main():
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
     W = model.get_output_embeddings().weight.detach().float().cpu().numpy().astype(np.float16)
     np.save(out / "W_U.npy", W)
-    json.dump({"repo": a.repo, "name": a.name, "n_layers": n_layers, "d_model": int(fin.shape[2]),
+    (out / "meta.json").write_text(json.dumps({"repo": a.repo, "name": a.name, "n_layers": n_layers, "d_model": int(fin.shape[2]),
                "names": names, "cats": cats, "sets": setn, "prompts": prompts, "vocab_info": vinfo,
-               "first_prompt_tokens": tok.convert_ids_to_tokens(tok(prompts[0]).input_ids)},
-              open(out / "meta.json", "w", encoding="utf-8"), ensure_ascii=False)
+               "first_prompt_tokens": tok.convert_ids_to_tokens(tok(prompts[0]).input_ids)}, ensure_ascii=False), encoding="utf-8")
     log(f"done {a.name} in {time.time() - t0:.0f}s", logf)
     (out / "EXTRACT_DONE").write_text("ok")
 
