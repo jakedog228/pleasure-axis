@@ -5,15 +5,25 @@ work/colab_bridge*.out
 work/sync.log
 # re-clonable (pinned commit in README.md)
 reference/
-# transfer archives (the extracted mirror is kept)
-work/mirror/*.tgz
+# VM mirror (tools/sync_all.py): the canonical copies live in results/ and work/remote_jobs/. The few files still
+# tracked under work/mirror/ are VM status logs that exist nowhere else.
+work/mirror/
 work/bundle.tgz
 work/tmp_tables/
+# job-queue liveness markers (ephemeral)
+work/remote_jobs/**/*.running
+work/remote_jobs/**/QUEUE_ALIVE
+# local runs (code/paths.py defaults outside Colab)
+work/local/
+work/adapters/
+
+# python bytecode and test caches
 __pycache__/
 *.pyc
+.pytest_cache/
 
-# python bytecode
-__pycache__/
-
+# rendered demo video (python demo/video/render.py); the README embeds the uploaded copy
+demo/video/demo.mp4
+demo/video/demo.gif
 # demo video preview stills (render.py --stills)
 demo/video/stills/
